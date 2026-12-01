@@ -1,2 +1,3 @@
 * text=auto
-*.bat text eol=crlf
+# .bat guardados com CRLF no repositorio (funcionam mesmo baixados direto do GitHub)
+*.bat -text

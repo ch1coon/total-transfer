@@ -39,10 +39,15 @@ marque os módulos de cada um.
 
 ## Windows: jeito mais rápido (sem domínio)
 
-1. Copie a pasta do projeto para o PC (pode deixar de fora `data/` e `.env`).
-2. Dê dois cliques em **`INICIAR.bat`**.
-   - Na primeira vez ele instala o Node.js e o Cloudflared (via winget) e pede para abrir de novo.
-   - Depois pergunta o login e a senha do administrador (só na primeira vez).
+**PC novo, sem nada instalado:** baixe só o
+[INSTALAR.bat](https://raw.githubusercontent.com/ch1coon/total-transfer/main/INSTALAR.bat)
+(no navegador: botão direito → "Salvar link como…") e dê dois cliques. Ele instala Git e Node.js,
+baixa o sistema em `C:\TotalTransfer`, cria atalhos na área de trabalho e já inicia.
+
+Uso no dia a dia:
+
+1. Dê dois cliques no atalho **Total Transfer - INICIAR** (ou em `INICIAR.bat`).
+2. Na primeira vez ele baixa o Cloudflare Tunnel e pergunta o login e a senha do administrador.
 3. O link de acesso (`https://...trycloudflare.com`) aparece na tela, já copiado — é só colar
    no WhatsApp da equipe. Também fica salvo em `LINK-ATUAL.txt`.
 4. Para desligar: digite **S** e Enter na janela do INICIAR.
