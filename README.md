@@ -162,7 +162,7 @@ Tudo em **Usuários** (menu lateral, só administradores), com duas abas:
 - **Usuários**: cada usuário pertence a um setor e pode receber **módulos extras** individuais.
   Acesso final = módulos do setor + extras.
 - **Administrador**: acessa todos os módulos, gerencia usuários e setores, faz backup/restauração
-  JSON e pode resetar os dados de demonstração.
+  JSON.
 - Mudanças de permissão valem para quem já está logado ao recarregar a página.
 - Esqueceu a senha do admin? No servidor: `node server.js create-admin admin NovaSenha`
   (redefine a senha e garante que é administrador).

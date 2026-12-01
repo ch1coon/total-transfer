@@ -249,11 +249,6 @@
                         <input type="file" accept=".json" onchange="importBackupJSON(event)" class="hidden">
                     </label>
                 </div>
-                <button data-admin-only onclick="resetDemoData()" title="Restaurar dados iniciais de demonstração"
-                    class="w-full py-1.5 px-2.5 rounded-xl bg-bol-black hover:bg-rose-500/15 border border-bol-border hover:border-rose-500/40 text-[11px] font-semibold text-bol-muted hover:text-rose-300 flex items-center justify-center gap-1.5 transition">
-                    <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
-                    <span>Resetar Dados Demo</span>
-                </button>
             </div>
         </aside>
 
@@ -1540,12 +1535,6 @@
                 replaceAllServerData(dataset, 'Backup restaurado! Recarregando...');
             };
             reader.readAsText(file);
-        }
-
-        function resetDemoData() {
-            if (!confirm('ATENÇÃO: isso APAGA todos os dados reais de TODOS os usuários e coloca de volta os dados de demonstração. Faça um Backup JSON antes. Continuar?')) return;
-            if (prompt('Para confirmar, digite APAGAR') !== 'APAGAR') return;
-            replaceAllServerData(getDefaultDataset(), 'Dados de demonstração restaurados! Recarregando...');
         }
 
         // =========================================================================
