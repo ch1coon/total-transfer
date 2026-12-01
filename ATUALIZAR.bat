@@ -15,10 +15,10 @@ echo.
 
 where git >nul 2>nul
 if errorlevel 1 (
-    echo  Git nao encontrado. Instalando... aguarde.
-    winget install -e --id Git.Git --accept-package-agreements --accept-source-agreements
-    echo.
-    echo  FECHE esta janela e de dois cliques no ATUALIZAR.bat de novo.
+    echo  Git nao encontrado neste computador.
+    echo  Instale pelo site https://git-scm.com/download/win ^(opcoes padrao^)
+    echo  e depois de dois cliques no ATUALIZAR.bat de novo.
+    start https://git-scm.com/download/win
     pause
     exit /b
 )

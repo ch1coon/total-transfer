@@ -19,21 +19,28 @@ echo  ==========================================
 echo.
 
 REM --- 1. Programas necessarios (instala na primeira vez) -------------------
-where node >nul 2>nul
-if errorlevel 1 (
-    echo  Instalando Node.js... aguarde.
-    winget install -e --id OpenJS.NodeJS.LTS --accept-package-agreements --accept-source-agreements
-    if errorlevel 1 goto sem_winget
-    set PRECISA_REABRIR=1
-)
+set TEM_WINGET=1
+where winget >nul 2>nul
+if errorlevel 1 set TEM_WINGET=0
 
+where node >nul 2>nul
+if not errorlevel 1 goto node_ok
+if "%TEM_WINGET%"=="0" goto sem_node
+echo  Instalando Node.js... aguarde.
+winget install -e --id OpenJS.NodeJS.LTS --accept-package-agreements --accept-source-agreements
+if errorlevel 1 goto sem_node
+set PRECISA_REABRIR=1
+:node_ok
+
+REM Cloudflared: usa o instalado ou o cloudflared.exe desta pasta; se nao houver, baixa.
 where cloudflared >nul 2>nul
-if errorlevel 1 (
-    echo  Instalando Cloudflare Tunnel... aguarde.
-    winget install -e --id Cloudflare.cloudflared --accept-package-agreements --accept-source-agreements
-    if errorlevel 1 goto sem_winget
-    set PRECISA_REABRIR=1
-)
+if not errorlevel 1 goto cloudflared_ok
+if exist "%~dp0cloudflared.exe" goto cloudflared_ok
+echo  Baixando Cloudflare Tunnel (cerca de 60 MB)... aguarde.
+powershell -NoProfile -Command "$ProgressPreference = 'SilentlyContinue'; [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; try { Invoke-WebRequest -UseBasicParsing 'https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe' -OutFile 'cloudflared.exe'; exit 0 } catch { Write-Host $_; exit 1 }"
+if errorlevel 1 goto sem_cloudflared
+echo  Cloudflare Tunnel baixado.
+:cloudflared_ok
 
 if "%PRECISA_REABRIR%"=="1" (
     echo.
@@ -123,13 +130,24 @@ echo  Sistema desligado.
 timeout /t 2 >nul
 exit /b
 
-:sem_winget
+:sem_node
 echo.
-echo  Nao foi possivel instalar automaticamente (winget indisponivel).
-echo  Instale manualmente e depois rode o INICIAR.bat de novo:
-echo    1. Node.js (versao LTS): https://nodejs.org
-echo    2. Cloudflared: https://github.com/cloudflare/cloudflared/releases/latest
-echo       (baixe o arquivo cloudflared-windows-amd64.msi)
+echo  Falta instalar o Node.js neste computador.
+echo    1. Abra https://nodejs.org e baixe a versao LTS ^(botao verde^)
+echo    2. Instale com as opcoes padrao ^(Next, Next...^)
+echo    3. Depois de instalar, de dois cliques no INICIAR.bat de novo
+echo.
+start https://nodejs.org
+pause
+exit /b
+
+:sem_cloudflared
+echo.
+echo  Nao foi possivel baixar o Cloudflare Tunnel.
+echo  Baixe manualmente o arquivo cloudflared-windows-amd64.exe em:
+echo    https://github.com/cloudflare/cloudflared/releases/latest
+echo  renomeie para cloudflared.exe e coloque nesta pasta:
+echo    %~dp0
 echo.
 pause
 exit /b
