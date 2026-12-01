@@ -1,0 +1,6 @@
+data/
+node_modules/
+*.log
+.env
+tunnel.log
+LINK-ATUAL.txt

@@ -1,0 +1,20 @@
+# Linux (PC da loja ou VPS): copie para /etc/systemd/system/totaltransfer.service
+# Ajuste User e WorkingDirectory, depois:
+#   sudo systemctl daemon-reload && sudo systemctl enable --now totaltransfer
+[Unit]
+Description=Total Transfer BOL
+After=network.target
+
+[Service]
+Type=simple
+User=totaltransfer
+WorkingDirectory=/opt/total-transfer
+Environment=PORT=3000
+Environment=HOST=127.0.0.1
+Environment=SECURE_COOKIES=1
+ExecStart=/usr/bin/node server.js
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
