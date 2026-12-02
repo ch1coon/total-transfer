@@ -39,21 +39,17 @@ echo  [1/3] Git OK
 
 REM --- 2. Node.js (versao com SQLite embutido) --------------------------------
 set "NODE="
-where node >nul 2>nul
-if not errorlevel 1 set "NODE=node"
-if not defined NODE if exist "C:\Program Files\nodejs\node.exe" set "NODE=C:\Program Files\nodejs\node.exe"
-if defined NODE (
-    "%NODE%" -e "require('node:sqlite')" >nul 2>nul
-    if not errorlevel 1 goto node_ok
-    echo  Node.js antigo encontrado, instalando versao nova...
-)
+if exist "%ProgramFiles%\nodejs\node.exe" "%ProgramFiles%\nodejs\node.exe" -e "require('node:sqlite')" >nul 2>nul && set "NODE=ok"
+if not defined NODE node -e "require('node:sqlite')" >nul 2>nul && set "NODE=ok"
+if defined NODE goto node_ok
+for /f "delims=" %%v in ('node -v 2^>nul') do echo  Node.js antigo encontrado ^(%%v^), instalando versao nova...
 
 echo  [2/3] Baixando o Node.js (versao LTS)...
 powershell -NoProfile -Command "$ProgressPreference = 'SilentlyContinue'; [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; try { $all = Invoke-RestMethod 'https://nodejs.org/dist/index.json'; $l = $all | Where-Object { $_.lts } | Select-Object -First 1; $v = [string]$l.version; Write-Host ('  Versao: ' + $v); Invoke-WebRequest -UseBasicParsing ('https://nodejs.org/dist/' + $v + '/node-' + $v + '-x64.msi') -OutFile (Join-Path $env:TEMP 'node-instalador.msi'); exit 0 } catch { Write-Host $_; exit 1 }"
 if errorlevel 1 goto erro_download
 echo  [2/3] Instalando o Node.js... (clique em SIM se o Windows perguntar)
 powershell -NoProfile -Command "try { $p = Start-Process msiexec.exe -ArgumentList '/i', (Join-Path $env:TEMP 'node-instalador.msi'), '/qn', '/norestart' -Verb RunAs -Wait -PassThru; exit $p.ExitCode } catch { exit 1 }"
-if not exist "C:\Program Files\nodejs\node.exe" goto erro_node
+"%ProgramFiles%\nodejs\node.exe" -e "require('node:sqlite')" >nul 2>nul || goto erro_node
 :node_ok
 echo  [2/3] Node.js OK
 

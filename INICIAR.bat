@@ -10,7 +10,6 @@ cd /d "%~dp0"
 set PORT=3005
 set HOST=127.0.0.1
 set SECURE_COOKIES=0
-set PRECISA_REABRIR=0
 
 echo.
 echo  ==========================================
@@ -18,21 +17,27 @@ echo         TOTAL TRANSFER BOL - Sistema
 echo  ==========================================
 echo.
 
-REM --- 1. Programas necessarios (instala na primeira vez) -------------------
-set TEM_WINGET=1
-where winget >nul 2>nul
-if errorlevel 1 set TEM_WINGET=0
+REM --- 1. Node.js (precisa 22.13+, com SQLite embutido) ----------------------
+REM Prefere o Node instalado em Program Files (evita um Node antigo no PATH).
+set "NODE="
+if exist "%ProgramFiles%\nodejs\node.exe" "%ProgramFiles%\nodejs\node.exe" -e "require('node:sqlite')" >nul 2>nul && set "NODE=%ProgramFiles%\nodejs\node.exe"
+if defined NODE goto node_ok
+node -e "require('node:sqlite')" >nul 2>nul && set "NODE=node"
+if defined NODE goto node_ok
 
-where node >nul 2>nul
-if not errorlevel 1 goto node_ok
-if "%TEM_WINGET%"=="0" goto sem_node
-echo  Instalando Node.js... aguarde.
-winget install -e --id OpenJS.NodeJS.LTS --accept-package-agreements --accept-source-agreements
+echo  Node.js ausente ou antigo (precisa 22.13 ou mais novo).
+for /f "delims=" %%v in ('node -v 2^>nul') do echo  Versao encontrada: %%v
+echo  Baixando o Node.js (versao LTS)... aguarde.
+powershell -NoProfile -Command "$ProgressPreference = 'SilentlyContinue'; [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; try { $all = Invoke-RestMethod 'https://nodejs.org/dist/index.json'; $l = $all | Where-Object { $_.lts } | Select-Object -First 1; $v = [string]$l.version; Write-Host ('  Versao: ' + $v); Invoke-WebRequest -UseBasicParsing ('https://nodejs.org/dist/' + $v + '/node-' + $v + '-x64.msi') -OutFile (Join-Path $env:TEMP 'node-instalador.msi'); exit 0 } catch { Write-Host $_; exit 1 }"
 if errorlevel 1 goto sem_node
-set PRECISA_REABRIR=1
+echo  Instalando o Node.js... (clique em SIM se o Windows perguntar)
+powershell -NoProfile -Command "try { $p = Start-Process msiexec.exe -ArgumentList '/i', (Join-Path $env:TEMP 'node-instalador.msi'), '/qn', '/norestart' -Verb RunAs -Wait -PassThru; exit $p.ExitCode } catch { exit 1 }"
+"%ProgramFiles%\nodejs\node.exe" -e "require('node:sqlite')" >nul 2>nul || goto sem_node
+set "NODE=%ProgramFiles%\nodejs\node.exe"
+echo  Node.js instalado.
 :node_ok
 
-REM Cloudflared: usa o instalado ou o cloudflared.exe desta pasta; se nao houver, baixa.
+REM --- Cloudflared: usa o instalado ou o cloudflared.exe desta pasta; se nao houver, baixa.
 where cloudflared >nul 2>nul
 if not errorlevel 1 goto cloudflared_ok
 if exist "%~dp0cloudflared.exe" goto cloudflared_ok
@@ -41,25 +46,6 @@ powershell -NoProfile -Command "$ProgressPreference = 'SilentlyContinue'; [Net.S
 if errorlevel 1 goto sem_cloudflared
 echo  Cloudflare Tunnel baixado.
 :cloudflared_ok
-
-if "%PRECISA_REABRIR%"=="1" (
-    echo.
-    echo  Instalacao concluida!
-    echo  FECHE esta janela e de dois cliques no INICIAR.bat de novo.
-    echo.
-    pause
-    exit /b
-)
-
-node -e "require('node:sqlite')" >nul 2>nul
-if errorlevel 1 (
-    echo  Sua versao do Node.js e antiga. Atualizando...
-    winget upgrade -e --id OpenJS.NodeJS.LTS --accept-package-agreements --accept-source-agreements
-    echo.
-    echo  FECHE esta janela e de dois cliques no INICIAR.bat de novo.
-    pause
-    exit /b
-)
 
 REM --- 2. Ja esta rodando? -----------------------------------------------------
 powershell -NoProfile -Command "try { Invoke-WebRequest -UseBasicParsing http://localhost:%PORT%/login -TimeoutSec 2 | Out-Null; exit 0 } catch { exit 1 }"
@@ -75,7 +61,7 @@ if not errorlevel 1 (
 )
 
 REM --- 3. Primeiro acesso: cria o administrador -------------------------------
-node server.js setup
+"%NODE%" server.js setup
 if errorlevel 1 (
     echo  Erro na configuracao inicial.
     pause
@@ -84,7 +70,7 @@ if errorlevel 1 (
 
 REM --- 4. Sobe o servidor ----------------------------------------------------
 echo  Iniciando o sistema...
-start "TT Servidor - NAO FECHE" /min cmd /k node server.js
+start "TT Servidor - NAO FECHE" /min cmd /k ""%NODE%" server.js"
 
 set /a TENTATIVAS=0
 :aguarda_servidor
@@ -132,7 +118,7 @@ exit /b
 
 :sem_node
 echo.
-echo  Falta instalar o Node.js neste computador.
+echo  Nao foi possivel instalar o Node.js automaticamente.
 echo    1. Abra https://nodejs.org e baixe a versao LTS ^(botao verde^)
 echo    2. Instale com as opcoes padrao ^(Next, Next...^)
 echo    3. Depois de instalar, de dois cliques no INICIAR.bat de novo
