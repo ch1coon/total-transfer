@@ -46,7 +46,8 @@ baixa o sistema em `C:\TotalTransfer`, cria atalhos na área de trabalho e já i
 
 Uso no dia a dia:
 
-1. Dê dois cliques no atalho **Total Transfer - INICIAR** (ou em `INICIAR.bat`).
+1. Dê dois cliques no atalho **Total Transfer - INICIAR** (ou em `INICIAR.bat`). Ele primeiro
+   baixa a versão nova do sistema, se houver (sem internet, segue com a versão atual).
 2. Na primeira vez ele baixa o Cloudflare Tunnel e pergunta o login e a senha do administrador.
 3. O link de acesso (`https://...trycloudflare.com`) aparece na tela, já copiado — é só colar
    no WhatsApp da equipe. Também fica salvo em `LINK-ATUAL.txt`.
@@ -59,7 +60,7 @@ O link **muda toda vez que o sistema é reiniciado**. Para iniciar junto com o W
 
 ## Atualizar o PC da loja (Git)
 
-O código fica num repositório **privado** no GitHub. Os dados (`data/`) e o `.env` nunca vão
+O código fica num repositório **público** no GitHub (o PC da loja baixa sem precisar de senha). Os dados (`data/`) e o `.env` nunca vão
 para o GitHub (estão no `.gitignore`).
 
 **Na sua máquina**, depois de alterar algo:
@@ -77,8 +78,9 @@ git push
    `C:\TotalTransfer` **com o sistema desligado**.
 4. Use o `INICIAR.bat` normalmente.
 
-**No PC da loja — para atualizar:** dois cliques em **`ATUALIZAR.bat`**. Ele desliga o sistema,
-baixa a versão nova e inicia de novo (o link do túnel muda). Peça para a equipe apertar F5.
+**No PC da loja — para atualizar:** o `INICIAR.bat` já atualiza sozinho toda vez que é aberto.
+Se o sistema já estiver rodando, use **`ATUALIZAR.bat`**: ele desliga o sistema, baixa a versão
+nova e inicia de novo (o link do túnel muda). Peça para a equipe apertar F5.
 
 > Não edite arquivos direto no PC da loja — faça as mudanças aqui e envie pelo Git.
 

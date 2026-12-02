@@ -17,6 +17,28 @@ echo         TOTAL TRANSFER BOL - Sistema
 echo  ==========================================
 echo.
 
+REM --- 0. Atualizacao automatica (se houver versao nova no GitHub) -------------
+set "GIT="
+where git >nul 2>nul && set "GIT=git"
+if not defined GIT if exist "%ProgramFiles%\Git\cmd\git.exe" set "GIT=%ProgramFiles%\Git\cmd\git.exe"
+if not defined GIT goto atualizacao_fim
+if not exist "%~dp0.git" goto atualizacao_fim
+REM Tudo num bloco so: o cmd le o bloco inteiro antes de executar, entao e seguro
+REM mesmo que o git pull altere este proprio arquivo.
+(
+    echo  Verificando atualizacoes...
+    "%GIT%" rev-parse HEAD > "%TEMP%\tt_antes.txt" 2>nul
+    "%GIT%" pull --ff-only -q >nul 2>nul || echo  Nao foi possivel atualizar agora ^(sem internet?^). Seguindo com a versao atual.
+    "%GIT%" rev-parse HEAD > "%TEMP%\tt_depois.txt" 2>nul
+    fc /b "%TEMP%\tt_antes.txt" "%TEMP%\tt_depois.txt" >nul 2>nul || (
+        echo  Sistema atualizado! Reabrindo...
+        timeout /t 2 /nobreak >nul
+        start "" /d "%~dp0" "%~f0"
+        exit
+    )
+)
+:atualizacao_fim
+
 REM --- 1. Node.js (precisa 22.13+, com SQLite embutido) ----------------------
 REM Prefere o Node instalado em Program Files (evita um Node antigo no PATH).
 set "NODE="
