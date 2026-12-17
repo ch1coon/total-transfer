@@ -2770,25 +2770,25 @@
                             <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
                                 <div>
                                     <label class="block text-xs font-semibold text-bol-muted mb-1">Largura (cm)</label>
-                                    <input type="number" step="0.1" min="0.5" max="58" value="${appState.calc.artWidth}"
+                                    <input type="text" inputmode="decimal" data-num="dec" autocomplete="off" step="0.1" min="0.5" max="58" value="${appState.calc.artWidth}"
                                         oninput="updateCalcState('artWidth', this.value)"
                                         class="w-full bg-bol-black border border-bol-border rounded-xl px-3.5 py-2.5 text-base font-bold text-white focus:outline-none focus:border-bol-cyan">
                                 </div>
                                 <div>
                                     <label class="block text-xs font-semibold text-bol-muted mb-1">Altura (cm)</label>
-                                    <input type="number" step="0.1" min="0.5" value="${appState.calc.artHeight}"
+                                    <input type="text" inputmode="decimal" data-num="dec" autocomplete="off" step="0.1" min="0.5" value="${appState.calc.artHeight}"
                                         oninput="updateCalcState('artHeight', this.value)"
                                         class="w-full bg-bol-black border border-bol-border rounded-xl px-3.5 py-2.5 text-base font-bold text-white focus:outline-none focus:border-bol-cyan">
                                 </div>
                                 <div>
                                     <label class="block text-xs font-semibold text-bol-muted mb-1">Espaçamento (cm)</label>
-                                    <input type="number" step="0.1" min="0" value="${appState.calc.spacingCm}"
+                                    <input type="text" inputmode="decimal" data-num="dec" autocomplete="off" step="0.1" min="0" value="${appState.calc.spacingCm}"
                                         oninput="updateCalcState('spacingCm', this.value)"
                                         class="w-full bg-bol-black border border-bol-border rounded-xl px-3.5 py-2.5 text-base font-bold text-white focus:outline-none focus:border-bol-cyan">
                                 </div>
                                 <div>
                                     <label class="block text-xs font-semibold text-bol-gold mb-1">Qtd de Peças</label>
-                                    <input type="number" min="1" value="${appState.calc.quantity}"
+                                    <input type="text" inputmode="numeric" data-num="int" autocomplete="off" min="1" value="${appState.calc.quantity}"
                                         oninput="updateCalcState('quantity', this.value)"
                                         class="w-full bg-bol-black border border-bol-gold rounded-xl px-3.5 py-2.5 text-base font-extrabold text-bol-gold focus:outline-none">
                                 </div>
@@ -2889,7 +2889,7 @@
                                 ${appState.calc.useCustomPrice ? `
                                     <div class="flex items-center justify-between gap-3 pt-1">
                                         <span class="text-xs font-semibold text-bol-gold">Valor Especial Aplicado (R$/${m.isUnitBilling ? 'un' : 'm'}):</span>
-                                        <input type="number" step="0.10" min="0.10" value="${appState.calc.customPricePerMeter}"
+                                        <input type="text" inputmode="decimal" data-num="dec" autocomplete="off" step="0.10" min="0.10" value="${appState.calc.customPricePerMeter}"
                                             oninput="updateCalcState('customPricePerMeter', this.value)"
                                             class="w-32 bg-bol-black border border-bol-gold rounded-xl px-3 py-1.5 text-right text-sm font-extrabold text-white">
                                     </div>
@@ -3037,23 +3037,39 @@
             renderCurrentView();
         }
 
-        function updateCalcState(field, val) {
-            appState.calc[field] = val;
-            const activeEl = document.activeElement;
-            const selStart = activeEl ? activeEl.selectionStart : null;
-            const attr = activeEl ? activeEl.getAttribute('oninput') : null;
-
-            renderCurrentView();
-
-            if (attr) {
-                const restored = document.querySelector(`[oninput="${attr}"]`);
-                if (restored) {
-                    restored.focus();
-                    if (selStart !== null && (restored.type === 'text' || restored.type === 'tel')) {
-                        restored.setSelectionRange(selStart, selStart);
-                    }
-                }
+        // Campos numéricos são type="text" (inputmode numérico) porque a tela é
+        // redesenhada a cada tecla: em type="number" não dá para devolver o cursor
+        // ao lugar certo e os dígitos saíam invertidos. Aqui limpa o valor
+        // (vírgula vira ponto, só dígitos) e devolve foco e cursor depois do render.
+        function captureFocusedField(value) {
+            const el = document.activeElement;
+            const attr = el ? el.getAttribute('oninput') : null;
+            let sel = el && typeof el.selectionStart === 'number' ? el.selectionStart : null;
+            if (el && el.dataset && el.dataset.num && typeof value === 'string') {
+                let clean = value.replace(/,/g, '.').replace(el.dataset.num === 'int' ? /[^0-9]/g : /[^0-9.]/g, '');
+                const dot = clean.indexOf('.');
+                if (dot !== -1) clean = clean.slice(0, dot + 1) + clean.slice(dot + 1).replace(/\./g, '');
+                if (sel !== null) sel = Math.max(0, sel - (value.length - clean.length));
+                value = clean;
             }
+            return { attr, sel, value };
+        }
+
+        function restoreFocusedField({ attr, sel }) {
+            if (!attr) return;
+            const restored = document.querySelector(`[oninput="${attr}"]`);
+            if (!restored) return;
+            restored.focus();
+            if (sel !== null && (restored.type === 'text' || restored.type === 'tel')) {
+                restored.setSelectionRange(sel, sel);
+            }
+        }
+
+        function updateCalcState(field, val) {
+            const focus = captureFocusedField(val);
+            appState.calc[field] = focus.value;
+            renderCurrentView();
+            restoreFocusedField(focus);
         }
 
         function applyQuickDimension(w, h) {
@@ -3707,10 +3723,10 @@
                                         <input type="text" value="${r.extraDraftDesc}" oninput="updateRomaneioField('extraDraftDesc', this.value)"
                                             placeholder="Descrição do item..."
                                             class="col-span-6 bg-bol-surface border border-bol-border rounded-lg px-2.5 py-1.5 text-xs text-white">
-                                        <input type="number" step="0.5" min="0.5" value="${r.extraDraftQty}" oninput="updateRomaneioField('extraDraftQty', this.value)"
+                                        <input type="text" inputmode="decimal" data-num="dec" autocomplete="off" step="0.5" min="0.5" value="${r.extraDraftQty}" oninput="updateRomaneioField('extraDraftQty', this.value)"
                                             placeholder="Qtd"
                                             class="col-span-2 bg-bol-surface border border-bol-border rounded-lg px-2 py-1.5 text-xs text-white text-center font-bold">
-                                        <input type="number" step="0.50" min="0" value="${r.extraDraftUnitPrice}" oninput="updateRomaneioField('extraDraftUnitPrice', this.value)"
+                                        <input type="text" inputmode="decimal" data-num="dec" autocomplete="off" step="0.50" min="0" value="${r.extraDraftUnitPrice}" oninput="updateRomaneioField('extraDraftUnitPrice', this.value)"
                                             placeholder="Unit. R$"
                                             class="col-span-2 bg-bol-surface border border-bol-border rounded-lg px-2 py-1.5 text-xs text-emerald-400 text-right font-bold">
                                         <button type="button" onclick="addRomaneioExtraItem()"
@@ -3746,17 +3762,17 @@
                                     <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                                         <div>
                                             <label class="block text-[10px] font-semibold text-bol-muted mb-1">Desconto (R$)</label>
-                                            <input type="number" step="0.50" min="0" value="${r.discountValue}" oninput="updateRomaneioField('discountValue', this.value)"
+                                            <input type="text" inputmode="decimal" data-num="dec" autocomplete="off" step="0.50" min="0" value="${r.discountValue}" oninput="updateRomaneioField('discountValue', this.value)"
                                                 class="w-full bg-bol-surface border border-bol-border rounded-lg px-2.5 py-1.5 text-xs text-white font-mono">
                                         </div>
                                         <div>
                                             <label class="block text-[10px] font-semibold text-bol-muted mb-1">Frete / Motoboy (R$)</label>
-                                            <input type="number" step="0.50" min="0" value="${r.freightValue}" oninput="updateRomaneioField('freightValue', this.value)"
+                                            <input type="text" inputmode="decimal" data-num="dec" autocomplete="off" step="0.50" min="0" value="${r.freightValue}" oninput="updateRomaneioField('freightValue', this.value)"
                                                 class="w-full bg-bol-surface border border-bol-border rounded-lg px-2.5 py-1.5 text-xs text-white font-mono">
                                         </div>
                                         <div>
                                             <label class="block text-[10px] font-semibold text-bol-muted mb-1">Já Pago / Sinal (R$)</label>
-                                            <input type="number" step="0.50" min="0" value="${r.paidAmount}" oninput="updateRomaneioField('paidAmount', this.value)"
+                                            <input type="text" inputmode="decimal" data-num="dec" autocomplete="off" step="0.50" min="0" value="${r.paidAmount}" oninput="updateRomaneioField('paidAmount', this.value)"
                                                 class="w-full bg-bol-surface border border-emerald-500/50 rounded-lg px-2.5 py-1.5 text-xs text-emerald-400 font-bold font-mono">
                                         </div>
                                         <div>
@@ -3793,7 +3809,7 @@
                                     </div>
                                     <div>
                                         <label class="block text-xs font-semibold text-bol-muted mb-1">Volumes / Rolos</label>
-                                        <input type="number" min="1" value="${r.volumes}" oninput="updateRomaneioField('volumes', this.value)"
+                                        <input type="text" inputmode="numeric" data-num="int" autocomplete="off" min="1" value="${r.volumes}" oninput="updateRomaneioField('volumes', this.value)"
                                             class="w-full bg-bol-black border border-bol-border rounded-xl px-3 py-2 text-xs text-white font-bold focus:outline-none focus:border-bol-cyan">
                                     </div>
                                 </div>
@@ -4050,22 +4066,10 @@
         }
 
         function updateRomaneioField(field, value) {
-            appState.romaneio[field] = value;
-            const activeEl = document.activeElement;
-            const attr = activeEl ? activeEl.getAttribute('oninput') : null;
-            const selStart = activeEl && typeof activeEl.selectionStart === 'number' ? activeEl.selectionStart : null;
-
+            const focus = captureFocusedField(value);
+            appState.romaneio[field] = focus.value;
             renderCurrentView();
-
-            if (attr) {
-                const restored = document.querySelector(`[oninput="${attr}"]`);
-                if (restored) {
-                    restored.focus();
-                    if (selStart !== null && (restored.type === 'text' || restored.type === 'tel')) {
-                        restored.setSelectionRange(selStart, selStart);
-                    }
-                }
-            }
+            restoreFocusedField(focus);
         }
 
         function toggleRomaneioBatchOrder(orderId) {
