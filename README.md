@@ -39,9 +39,15 @@ marque os módulos de cada um.
 
 ## Windows: jeito mais rápido (sem domínio)
 
-**PC novo, sem nada instalado:** baixe só o
-[INSTALAR.bat](https://raw.githubusercontent.com/ch1coon/total-transfer/main/INSTALAR.bat)
-(no navegador: botão direito → "Salvar link como…") e dê dois cliques. Primeiro ele pergunta
+**PC novo, sem nada instalado:** aperte **Win + R**, cole a linha abaixo e dê Enter. Ela baixa o
+[INSTALAR.bat](https://raw.githubusercontent.com/ch1coon/total-transfer/main/INSTALAR.bat) e já
+o executa. Se baixar pelo navegador, ele salva como `.txt`: renomeie para `INSTALAR.bat`.
+
+```
+cmd /c curl -fsSL -o "%TEMP%\INSTALAR.bat" https://raw.githubusercontent.com/ch1coon/total-transfer/main/INSTALAR.bat && "%TEMP%\INSTALAR.bat"
+```
+
+Primeiro ele pergunta
 **onde instalar**: Enter usa `C:\TotalTransfer`, **E** abre uma janela para escolher a pasta, ou
 digite o caminho completo (ex.: `D:\Sistemas\TotalTransfer`). Use uma pasta sem acentos e fora de
 "Arquivos de Programas". Depois ele instala Git e Node.js, baixa o sistema, cria atalhos na área
@@ -57,8 +63,12 @@ Uso no dia a dia:
    no WhatsApp da equipe. Também fica salvo em `LINK-ATUAL.txt`.
 4. Para desligar: digite **S** e Enter na janela do INICIAR.
 
-O link **muda toda vez que o sistema é reiniciado**. Para iniciar junto com o Windows: tecla
-`Win+R` → `shell:startup` → crie ali um atalho para o `INICIAR.bat`.
+O link temporário **muda toda vez que o sistema é reiniciado** (o link fixo, não).
+
+**Iniciar junto com o Windows:** o `INSTALAR.bat` já coloca o INICIAR na pasta de
+inicialização do Windows (`Win+R` → `shell:startup`). O sistema abre sozinho, minimizado,
+quando alguém entra no Windows. Se o PC pede senha ao ligar, ele só abre depois do login.
+Para não iniciar sozinho, apague o atalho dessa pasta.
 
 ### Link fixo (com domínio)
 

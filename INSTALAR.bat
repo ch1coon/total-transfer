@@ -118,9 +118,10 @@ echo  [3/3] Sistema ja estava instalado, buscando atualizacoes...
 :clone_ok
 echo  [3/3] Sistema OK
 
-REM --- Atalhos na area de trabalho ------------------------------------------------
-powershell -NoProfile -Command "$d = [Environment]::GetFolderPath('Desktop'); $w = New-Object -ComObject WScript.Shell; foreach ($n in 'INICIAR','ATUALIZAR') { $s = $w.CreateShortcut((Join-Path $d ('Total Transfer - ' + $n + '.lnk'))); $s.TargetPath = Join-Path $env:DEST ($n + '.bat'); $s.WorkingDirectory = $env:DEST; $s.Save() }"
+REM --- Atalhos na area de trabalho + iniciar junto com o Windows -----------------
+powershell -NoProfile -Command "$d = [Environment]::GetFolderPath('Desktop'); $w = New-Object -ComObject WScript.Shell; foreach ($n in 'INICIAR','ATUALIZAR') { $s = $w.CreateShortcut((Join-Path $d ('Total Transfer - ' + $n + '.lnk'))); $s.TargetPath = Join-Path $env:DEST ($n + '.bat'); $s.WorkingDirectory = $env:DEST; $s.Save() }; $s = $w.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Startup')) 'Total Transfer - INICIAR.lnk')); $s.TargetPath = Join-Path $env:DEST 'INICIAR.bat'; $s.WorkingDirectory = $env:DEST; $s.WindowStyle = 7; $s.Save()"
 echo  Atalhos criados na area de trabalho.
+echo  O sistema vai abrir sozinho quando o Windows iniciar.
 
 REM --- Recarrega o PATH (programas recem-instalados) e inicia -----------------
 for /f "usebackq delims=" %%p in (`powershell -NoProfile -Command "[Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')"`) do set "PATH=%%p"
