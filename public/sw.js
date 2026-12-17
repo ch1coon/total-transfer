@@ -1,7 +1,7 @@
 // Service worker do Total Transfer: permite instalar como app.
 // Os dados vêm sempre do servidor (nada de /api ou /uploads é guardado em cache).
 // Sem internet, mostra uma tela de aviso em vez da página de erro do navegador.
-const CACHE = 'tt-v1';
+const CACHE = 'tt-v2';
 const OFFLINE = '/offline.html';
 const SHELL = [OFFLINE, '/icons/icon-192.png'];
 
