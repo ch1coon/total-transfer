@@ -80,6 +80,14 @@ O sistema continua rodando no PC da loja, com o mesmo `INICIAR.bat`. Custo: só 
    `localhost`. Salve.
 
 **3. No PC da loja** (uma vez)
+
+Jeito automático: o arquivo `TUNEL-FIXO.enc` (no GitHub) tem o link e o token **criptografados**.
+Na primeira vez que o `INICIAR.bat` encontra esse arquivo, ele pede o **código de ativação**
+(16 letras, ex.: `ABCD-EFGH-JKLM-NPQR`). Digite o código uma vez e pronto: ele grava o
+`TUNEL-FIXO.txt` e usa o link fixo dali em diante. O código **não fica no GitHub**: guarde-o
+com você. Sem o código, aperte só Enter e o sistema usa o link temporário.
+
+Jeito manual (se não tiver o `TUNEL-FIXO.enc` ou o código):
 1. Abra o `INICIAR.bat` para ele baixar a versão nova, depois feche o sistema (**S** + Enter).
 2. Dê dois cliques em **`CONFIGURAR-LINK-FIXO.bat`**: cole o endereço
    (`https://sistema.totaltransfer.com.br`) e depois o comando copiado no passo 2.

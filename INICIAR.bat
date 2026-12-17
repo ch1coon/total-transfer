@@ -118,7 +118,9 @@ echo  Sistema rodando em http://localhost:%PORT%
 REM --- 5. Sobe o tunel e captura o link -------------------------------------
 if exist tunnel.log del tunnel.log
 if exist LINK-ATUAL.txt del LINK-ATUAL.txt
-REM Link fixo configurado (CONFIGURAR-LINK-FIXO.bat)? Usa ele; senao, link temporario.
+REM Link fixo: na primeira vez, pede o codigo de ativacao e decifra o TUNEL-FIXO.enc (vem do GitHub).
+if not exist TUNEL-FIXO.txt if exist TUNEL-FIXO.enc powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0deploy\ativar-link-fixo.ps1"
+REM Link fixo configurado? Usa ele; senao, link temporario.
 if exist TUNEL-FIXO.txt goto tunel_fixo
 echo  Criando link de acesso externo... (pode levar ate 30 segundos)
 start "TT Tunel - NAO FECHE" /min cmd /c "cloudflared tunnel --no-autoupdate --url http://127.0.0.1:%PORT% 2> tunnel.log"
