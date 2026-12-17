@@ -1423,7 +1423,8 @@
                 customPricePerMeter: 60.00,
                 autoDeductStock: true,
                 autoCreateTask: true,
-                payStatus: 'Pendente'
+                payStatus: 'Pendente',
+                application: null
             }
         };
 
@@ -1810,7 +1811,7 @@
                     orderId: o.id,
                     thumb: getOrderThumbnail(o),
                     title: `${o.productName || o.technique}`,
-                    subtitle: `Ordem ${o.id} • Medidas: ${o.artWidth}x${o.artHeight}cm • Bobina 58cm: ${formatMeters(o.meters)} • Arq: ${o.artFile || 'Não anexado'}`,
+                    subtitle: `Ordem ${o.id} • Medidas: ${o.artWidth}x${o.artHeight}cm • Bobina 58cm: ${formatMeters(o.meters)} • Arq: ${o.artFile || 'Não anexado'}${o.application && o.application.enabled ? ` • Aplicação: ${escAttr(applicationSummary(o.application))}` : ''}`,
                     quantityNumeric: qtyValue,
                     quantityDisplay: qtyDisplay,
                     unitPrice: Number(o.pricePerMeter || 0),
@@ -2891,6 +2892,9 @@
                                 </div>
                             ` : ''}
                         </div>
+
+                        <!-- Bloco 4: Aplicação nas peças do cliente -->
+                        ${renderCalcApplicationBlock()}
                     </div>
 
                     <!-- COLUNA DIREITA (5 cols) -->
@@ -3100,6 +3104,253 @@
             showToast(`Arquivo de produção "${file.name}" anexado!`, 'info');
         }
 
+
+        // =========================================================================
+        // APLICAÇÃO NAS PEÇAS DO CLIENTE (entrada de peças, orientações, fotos)
+        // Fica em appState.calc.application (Nova Ordem) e em order.application.
+        // Digitar só grava o valor (não redesenha nada); a tela só é atualizada
+        // ao adicionar/remover orientações, tamanhos ou imagens.
+        // =========================================================================
+        const APPLICATION_POSITIONS = ['Frente (centro)', 'Peito esquerdo', 'Peito direito', 'Costas', 'Nuca', 'Manga esquerda', 'Manga direita', 'Barra', 'Bolso', 'Perna', 'Boné (frente)'];
+
+        function escAttr(v) {
+            return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        }
+
+        function newApplicationSize() { return { label: '', w: '', h: '' }; }
+        function newApplicationPlacement() { return { position: '', sizeMode: 'single', sizes: [newApplicationSize()] }; }
+        function newApplication() { return { enabled: false, piecesIn: '', placements: [newApplicationPlacement()], notes: '', images: [] }; }
+
+        function getApplication(scope, create = true) {
+            if (scope === 'calc') {
+                if (!appState.calc.application && create) appState.calc.application = newApplication();
+                return appState.calc.application;
+            }
+            const order = appState.orders.find(o => o.id === scope);
+            if (!order) return null;
+            if (!order.application && create) order.application = newApplication();
+            return order.application;
+        }
+
+        function applicationSizeText(z) {
+            const dims = z.w || z.h ? `${z.w || '?'}x${z.h || '?'}cm` : '';
+            return [z.label, dims].filter(Boolean).join(' ');
+        }
+
+        function applicationSummary(app) {
+            if (!app) return '';
+            const parts = [];
+            if (app.piecesIn) parts.push(`${app.piecesIn} pçs recebidas`);
+            (app.placements || []).forEach(p => {
+                const sizes = (p.sizes || []).map(applicationSizeText).filter(Boolean);
+                const where = p.position || 'Local não informado';
+                parts.push(sizes.length ? `${where} (${sizes.join(', ')})` : where);
+            });
+            return parts.join(' • ');
+        }
+
+        let applicationSaveTimer = null;
+        function persistApplication(scope, now = false) {
+            if (scope === 'calc') return;
+            clearTimeout(applicationSaveTimer);
+            if (now) saveOrdersToStorage();
+            else applicationSaveTimer = setTimeout(saveOrdersToStorage, 600);
+        }
+
+        function rerenderApplication(scope) {
+            if (scope === 'calc') return renderCurrentView();
+            openOrderManageModal(scope);
+            renderCurrentView();
+        }
+
+        // Digitação: grava o valor e pronto (nada é redesenhado).
+        function appSet(scope, path, el) {
+            const app = getApplication(scope);
+            if (!app) return;
+            let value = el.value;
+            if (el.dataset.num) {
+                const clean = cleanNumericText(value, el.dataset.num);
+                if (clean !== value) {
+                    const pos = Math.max(0, (el.selectionStart ?? clean.length) - (value.length - clean.length));
+                    el.value = clean;
+                    el.setSelectionRange(pos, pos);
+                }
+                value = clean;
+            }
+            const keys = path.split('.');
+            let obj = app;
+            for (const k of keys.slice(0, -1)) obj = obj[k];
+            obj[keys[keys.length - 1]] = value;
+            persistApplication(scope);
+        }
+
+        function appAction(scope, action, a, b) {
+            const app = getApplication(scope);
+            if (!app) return;
+            switch (action) {
+                case 'enable': app.enabled = !!a; break;
+                case 'remove':
+                    if (!confirm('Remover as informações de aplicação desta ordem?')) return;
+                    app.enabled = false;
+                    break;
+                case 'addPlacement': app.placements.push(newApplicationPlacement()); break;
+                case 'removePlacement': app.placements.splice(a, 1); if (!app.placements.length) app.placements.push(newApplicationPlacement()); break;
+                case 'sizeMode': {
+                    const p = app.placements[a];
+                    p.sizeMode = b;
+                    if (b === 'single') p.sizes = [p.sizes[0] || newApplicationSize()];
+                    else if (p.sizes.length < 2) p.sizes.push(newApplicationSize());
+                    break;
+                }
+                case 'addSize': app.placements[a].sizes.push(newApplicationSize()); break;
+                case 'removeSize': {
+                    const p = app.placements[a];
+                    p.sizes.splice(b, 1);
+                    if (!p.sizes.length) p.sizes.push(newApplicationSize());
+                    break;
+                }
+                case 'removeImage': app.images.splice(a, 1); break;
+            }
+            persistApplication(scope, true);
+            rerenderApplication(scope);
+        }
+
+        async function appAddImages(scope, event) {
+            const files = [...(event.target.files || [])].filter(f => f.type.startsWith('image/'));
+            event.target.value = '';
+            const app = getApplication(scope);
+            if (!app || !files.length) return;
+            let added = 0;
+            for (const f of files) {
+                try { app.images.push(await shrinkPhoto(f)); added++; } catch { /* imagem ilegível */ }
+            }
+            persistApplication(scope, true);
+            rerenderApplication(scope);
+            showToast(added === 1 ? 'Imagem adicionada na observação!' : `${added} imagens adicionadas na observação!`, added ? 'success' : 'warning');
+        }
+
+        function openImageViewer(src) {
+            const el = document.createElement('div');
+            el.className = 'fixed inset-0 z-[80] bg-black/90 flex items-center justify-center p-4 cursor-zoom-out';
+            el.innerHTML = `<img src="${escAttr(src)}" class="max-w-full max-h-full rounded-xl shadow-2xl" alt="Imagem da observação">`;
+            el.onclick = () => el.remove();
+            document.body.appendChild(el);
+        }
+
+        function renderApplicationEditor(scope, app) {
+            const inputCls = 'w-full bg-bol-black border border-bol-border rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-bol-cyan';
+            const numCls = 'w-full bg-bol-black border border-bol-border rounded-lg px-2 py-2 text-sm font-bold text-white text-center focus:outline-none focus:border-bol-cyan';
+            const smallBtn = 'px-2.5 py-1 rounded-lg text-[11px] font-bold border transition';
+            const S = `'${scope}'`;
+
+            const sizeRow = (i, j, z, multiple, canRemove) => `
+                <div class="flex items-center gap-2">
+                    ${multiple ? `<input type="text" value="${escAttr(z.label)}" oninput="appSet(${S}, 'placements.${i}.sizes.${j}.label', this)" placeholder="Ex.: P/M" class="${inputCls} !w-24 shrink-0">` : ''}
+                    <input type="text" inputmode="decimal" data-num="dec" autocomplete="off" value="${escAttr(z.w)}" oninput="appSet(${S}, 'placements.${i}.sizes.${j}.w', this)" placeholder="Larg." class="${numCls}">
+                    <span class="text-bol-muted text-xs">x</span>
+                    <input type="text" inputmode="decimal" data-num="dec" autocomplete="off" value="${escAttr(z.h)}" oninput="appSet(${S}, 'placements.${i}.sizes.${j}.h', this)" placeholder="Alt." class="${numCls}">
+                    <span class="text-bol-muted text-xs shrink-0">cm</span>
+                    ${canRemove ? `<button type="button" onclick="appAction(${S}, 'removeSize', ${i}, ${j})" title="Remover tamanho" class="p-1.5 rounded-lg text-rose-300 hover:bg-rose-500/15 shrink-0"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>` : ''}
+                </div>`;
+
+            const placements = app.placements.map((p, i) => {
+                const multiple = p.sizeMode === 'multiple';
+                return `
+                <div class="bg-bol-black/60 border border-bol-border rounded-xl p-3 space-y-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-[11px] font-extrabold text-bol-cyan uppercase tracking-wide">Orientação ${i + 1}</span>
+                        ${app.placements.length > 1 ? `<button type="button" onclick="appAction(${S}, 'removePlacement', ${i})" class="text-[11px] text-rose-400 hover:underline">Remover</button>` : ''}
+                    </div>
+                    <input type="text" list="tt-app-positions" value="${escAttr(p.position)}" oninput="appSet(${S}, 'placements.${i}.position', this)"
+                        placeholder="Local / como aplicar (ex.: Peito esquerdo, 5cm abaixo da gola)" class="${inputCls}">
+                    <div class="flex flex-wrap gap-1.5">
+                        <button type="button" onclick="appAction(${S}, 'sizeMode', ${i}, 'single')" class="${smallBtn} ${!multiple ? 'bg-bol-cyan/20 border-bol-cyan/50 text-bol-cyan' : 'bg-bol-card border-bol-border text-bol-muted hover:text-white'}">Tamanho único</button>
+                        <button type="button" onclick="appAction(${S}, 'sizeMode', ${i}, 'multiple')" class="${smallBtn} ${multiple ? 'bg-bol-cyan/20 border-bol-cyan/50 text-bol-cyan' : 'bg-bol-card border-bol-border text-bol-muted hover:text-white'}">Vários tamanhos</button>
+                    </div>
+                    <div class="space-y-2">
+                        ${p.sizes.map((z, j) => sizeRow(i, j, z, multiple, multiple && p.sizes.length > 1)).join('')}
+                    </div>
+                    ${multiple ? `<button type="button" onclick="appAction(${S}, 'addSize', ${i})" class="text-[11px] font-bold text-bol-cyan hover:underline">+ Adicionar tamanho</button>` : ''}
+                </div>`;
+            }).join('');
+
+            const images = app.images.map((src, k) => `
+                <div class="relative w-20 h-20 shrink-0">
+                    <img src="${escAttr(src)}" onclick="openImageViewer(this.src)" alt="Observação ${k + 1}" class="w-20 h-20 object-cover rounded-lg border border-bol-border cursor-zoom-in">
+                    <button type="button" onclick="appAction(${S}, 'removeImage', ${k})" title="Remover imagem" class="absolute -top-1.5 -right-1.5 w-6 h-6 rounded-full bg-rose-600 text-white text-xs font-bold flex items-center justify-center shadow">×</button>
+                </div>`).join('');
+
+            return `
+                <div class="space-y-4">
+                    <div class="max-w-xs">
+                        <label class="block text-xs font-semibold text-bol-gold mb-1">Quantidade de entrada de peças</label>
+                        <input type="text" inputmode="numeric" data-num="int" autocomplete="off" value="${escAttr(app.piecesIn)}" oninput="appSet(${S}, 'piecesIn', this)"
+                            placeholder="Ex.: 50" class="${inputCls} font-bold">
+                        <p class="text-[10px] text-bol-muted mt-1">Peças que o cliente deixou para aplicar.</p>
+                    </div>
+
+                    <div class="space-y-2">
+                        <p class="text-xs font-semibold text-bol-muted">Orientações de aplicação</p>
+                        ${placements}
+                        <button type="button" onclick="appAction(${S}, 'addPlacement')" class="w-full py-2 rounded-xl border border-dashed border-bol-cyan/50 text-bol-cyan text-xs font-bold hover:bg-bol-cyan/10 transition">+ Adicionar outra orientação</button>
+                    </div>
+
+                    <div class="space-y-2">
+                        <label class="block text-xs font-semibold text-bol-muted">Observação</label>
+                        <textarea rows="3" oninput="appSet(${S}, 'notes', this)" placeholder="Detalhes da aplicação, cuidados com o tecido, etc."
+                            class="${inputCls}">${escAttr(app.notes)}</textarea>
+                        ${images ? `<div class="flex flex-wrap gap-3 pt-1">${images}</div>` : ''}
+                        <div class="flex flex-wrap gap-2">
+                            <label class="only-touch items-center gap-1.5 px-3 py-1.5 rounded-lg bg-bol-gold/15 hover:bg-bol-gold/25 border border-bol-gold/40 text-xs font-bold text-bol-gold cursor-pointer transition">
+                                <i data-lucide="camera" class="w-3.5 h-3.5"></i>
+                                <span>Tirar Foto</span>
+                                <input type="file" accept="image/*" capture="environment" onchange="appAddImages(${S}, event)" class="hidden">
+                            </label>
+                            <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-bol-card hover:bg-bol-hover border border-bol-border text-xs font-bold text-white cursor-pointer transition">
+                                <i data-lucide="image-plus" class="w-3.5 h-3.5 text-bol-gold"></i>
+                                <span>Adicionar Imagem</span>
+                                <input type="file" accept="image/*" multiple onchange="appAddImages(${S}, event)" class="hidden">
+                            </label>
+                        </div>
+                    </div>
+                    <datalist id="tt-app-positions">${APPLICATION_POSITIONS.map(x => `<option value="${x}"></option>`).join('')}</datalist>
+                </div>`;
+        }
+
+        function renderCalcApplicationBlock() {
+            const app = appState.calc.application;
+            const on = !!(app && app.enabled);
+            return `
+                <div class="bg-bol-surface border border-bol-border rounded-2xl p-5 space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                            <i data-lucide="shirt" class="w-5 h-5 text-bol-cyan"></i>
+                            4. Aplicação nas Peças
+                        </h3>
+                        <label class="inline-flex items-center gap-2 text-xs font-bold ${on ? 'text-bol-cyan' : 'text-bol-muted'} cursor-pointer">
+                            <input type="checkbox" ${on ? 'checked' : ''} onchange="appAction('calc', 'enable', this.checked)" class="w-4 h-4 accent-sky-500">
+                            Este pedido tem aplicação
+                        </label>
+                    </div>
+                    ${on ? renderApplicationEditor('calc', app) : '<p class="text-xs text-bol-muted">Marque se o cliente vai deixar peças para aplicar: quantidade de peças, onde aplicar, tamanhos e fotos.</p>'}
+                </div>`;
+        }
+
+        function renderOrderApplicationSection(order) {
+            const app = order.application;
+            const on = !!(app && app.enabled);
+            return `
+                <div class="bg-bol-black border border-bol-border rounded-xl p-4 space-y-3">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-xs font-bold text-white flex items-center gap-1.5"><i data-lucide="shirt" class="w-4 h-4 text-bol-cyan"></i>Aplicação nas Peças</span>
+                        ${on ? `<button type="button" onclick="appAction('${order.id}', 'remove')" class="text-[11px] text-rose-400 hover:underline">Remover aplicação</button>` : ''}
+                    </div>
+                    ${on
+                        ? renderApplicationEditor(order.id, app)
+                        : `<button type="button" onclick="appAction('${order.id}', 'enable', true)" class="w-full py-2 rounded-xl border border-dashed border-bol-cyan/50 text-bol-cyan text-xs font-bold hover:bg-bol-cyan/10 transition">+ Adicionar aplicação (peças do cliente)</button>`}
+                </div>`;
+        }
+
         function clearCalcArtPreview() {
             appState.calc.artPreview = '';
             renderCurrentView();
@@ -3172,14 +3423,20 @@
         // redesenhada a cada tecla: em type="number" não dá para devolver o cursor
         // ao lugar certo e os dígitos saíam invertidos. Aqui limpa o valor
         // (vírgula vira ponto, só dígitos) e devolve foco e cursor depois do render.
+        // Vírgula vira ponto e só ficam dígitos (e um ponto, se decimal).
+        function cleanNumericText(value, kind) {
+            let clean = String(value).replace(/,/g, '.').replace(kind === 'int' ? /[^0-9]/g : /[^0-9.]/g, '');
+            const dot = clean.indexOf('.');
+            if (dot !== -1) clean = clean.slice(0, dot + 1) + clean.slice(dot + 1).replace(/\./g, '');
+            return clean;
+        }
+
         function captureFocusedField(value) {
             const el = document.activeElement;
             const attr = el ? el.getAttribute('oninput') : null;
             let sel = el && typeof el.selectionStart === 'number' ? el.selectionStart : null;
             if (el && el.dataset && el.dataset.num && typeof value === 'string') {
-                let clean = value.replace(/,/g, '.').replace(el.dataset.num === 'int' ? /[^0-9]/g : /[^0-9.]/g, '');
-                const dot = clean.indexOf('.');
-                if (dot !== -1) clean = clean.slice(0, dot + 1) + clean.slice(dot + 1).replace(/\./g, '');
+                const clean = cleanNumericText(value, el.dataset.num);
                 if (sel !== null) sel = Math.max(0, sel - (value.length - clean.length));
                 value = clean;
             }
@@ -3250,7 +3507,10 @@
                 payStatus: appState.calc.payStatus,
                 sector: appState.calc.sector,
                 operator: appState.calc.operator,
-                createdAt: dateStr
+                createdAt: dateStr,
+                application: appState.calc.application && appState.calc.application.enabled
+                    ? JSON.parse(JSON.stringify(appState.calc.application))
+                    : null
             };
         }
 
@@ -3285,6 +3545,7 @@
                     checklist: [
                         { text: `Conferir arquivo ${newOrder.artFile || 'da arte'} (${newOrder.artWidth}x${newOrder.artHeight}cm)`, done: false },
                         { text: `Executar produção no setor ${newOrder.sector}`, done: false },
+                        ...(newOrder.application ? [{ text: `Aplicação nas peças: ${applicationSummary(newOrder.application)}`, done: false }] : []),
                         { text: 'Acabamento, conferência e liberação para expedição', done: false }
                     ]
                 };
@@ -3295,6 +3556,7 @@
             appState.calc.artFile = '';
             appState.calc.artFileData = '';
             appState.calc.artPreview = '';
+            appState.calc.application = null;
             showToast(`Ordem ${newOrder.id} salva${appState.calc.autoCreateTask ? ' + Tarefa criada no setor!' : '!'}`, 'success');
             switchTab('orders');
         }
@@ -3437,6 +3699,7 @@
                     <td class="py-3.5 px-4 whitespace-nowrap">
                         <div class="font-extrabold text-bol-gold font-mono">${order.id}</div>
                         <div class="text-[10px] text-bol-muted">${order.createdAt}</div>
+                        ${order.application && order.application.enabled ? `<div class="text-[10px] font-bold text-bol-cyan mt-0.5">🧵 Aplicação${order.application.piecesIn ? ` • ${escAttr(order.application.piecesIn)} pçs` : ''}</div>` : ''}
                     </td>
 
                     <td class="py-3.5 px-4">
@@ -3575,8 +3838,11 @@
             const thumbSrc = getOrderThumbnail(order);
             document.getElementById('modal-order-code').textContent = order.id;
             const body = document.getElementById('order-modal-body');
+            const modalEl = document.getElementById('order-modal');
+            const reuse = body.dataset.orderId === orderId && !modalEl.classList.contains('hidden');
+            body.dataset.orderId = orderId;
 
-            body.innerHTML = `
+            const html = `
                 <div class="grid grid-cols-1 md:grid-cols-12 gap-4 bg-bol-black border border-bol-border rounded-xl p-4">
                     <div class="md:col-span-4 flex flex-col items-center justify-center bg-bol-surface border border-bol-border rounded-xl p-3">
                         <img src="${thumbSrc}" onerror="this.src='https://placehold.co/180x180/171c28/0099FF?text=BOL'"
@@ -3619,6 +3885,8 @@
                         </div>
                     </div>
                 </div>
+
+                ${renderOrderApplicationSection(order)}
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
@@ -3674,6 +3942,13 @@
                 </div>
             `;
 
+            if (reuse) {
+                const next = document.createElement('div');
+                next.innerHTML = html;
+                morphChildren(body, next);
+            } else {
+                body.innerHTML = html;
+            }
             const modal = document.getElementById('order-modal');
             modal.classList.remove('hidden');
             modal.classList.add('flex');
