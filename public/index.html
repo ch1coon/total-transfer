@@ -556,6 +556,14 @@
                     </div>
                 </div>
 
+                <label class="flex items-start gap-3 bg-bol-card border border-bol-border rounded-xl p-4 cursor-pointer">
+                    <input type="checkbox" id="prod-has-application" class="mt-0.5 w-4 h-4 accent-sky-500 shrink-0">
+                    <span>
+                        <span class="block text-xs font-bold text-bol-cyan">🧵 Inclui aplicação nas peças do cliente</span>
+                        <span class="block text-[11px] text-bol-muted mt-0.5">Ao escolher este produto na Nova Ordem aparecem os campos de aplicação: quantidade de entrada de peças, orientações, tamanhos e observação com fotos.</span>
+                    </span>
+                </label>
+
                 <div class="bg-bol-black/60 border border-bol-border rounded-xl p-4 space-y-3">
                     <label class="block text-xs font-semibold text-bol-muted">Imagem Ilustrativa (URL ou Upload Local)</label>
                     <div class="flex flex-col sm:flex-row items-center gap-4">
@@ -3119,7 +3127,17 @@
 
         function newApplicationSize() { return { label: '', w: '', h: '' }; }
         function newApplicationPlacement() { return { position: '', sizeMode: 'single', sizes: [newApplicationSize()] }; }
-        function newApplication() { return { enabled: false, piecesIn: '', placements: [newApplicationPlacement()], notes: '', images: [] }; }
+        function newApplication() { return { enabled: true, piecesIn: '', placements: [newApplicationPlacement()], notes: '', images: [] }; }
+
+        // A aplicação vem do produto (cadastro: "Inclui aplicação nas peças").
+        function productHasApplication(productId) {
+            const prod = productId && appState.products.find(p => p.id === productId);
+            return !!(prod && prod.hasApplication);
+        }
+
+        function orderHasApplication(order) {
+            return !!(order && ((order.application && order.application.enabled) || productHasApplication(order.productId)));
+        }
 
         function getApplication(scope, create = true) {
             if (scope === 'calc') {
@@ -3188,11 +3206,6 @@
             const app = getApplication(scope);
             if (!app) return;
             switch (action) {
-                case 'enable': app.enabled = !!a; break;
-                case 'remove':
-                    if (!confirm('Remover as informações de aplicação desta ordem?')) return;
-                    app.enabled = false;
-                    break;
                 case 'addPlacement': app.placements.push(newApplicationPlacement()); break;
                 case 'removePlacement': app.placements.splice(a, 1); if (!app.placements.length) app.placements.push(newApplicationPlacement()); break;
                 case 'sizeMode': {
@@ -3318,36 +3331,25 @@
         }
 
         function renderCalcApplicationBlock() {
-            const app = appState.calc.application;
-            const on = !!(app && app.enabled);
+            if (!productHasApplication(appState.calc.selectedProductId)) return '';
+            const app = getApplication('calc');
             return `
-                <div class="bg-bol-surface border border-bol-border rounded-2xl p-5 space-y-4">
-                    <div class="flex flex-wrap items-center justify-between gap-3">
-                        <h3 class="text-sm font-bold text-white flex items-center gap-2">
-                            <i data-lucide="shirt" class="w-5 h-5 text-bol-cyan"></i>
-                            4. Aplicação nas Peças
-                        </h3>
-                        <label class="inline-flex items-center gap-2 text-xs font-bold ${on ? 'text-bol-cyan' : 'text-bol-muted'} cursor-pointer">
-                            <input type="checkbox" ${on ? 'checked' : ''} onchange="appAction('calc', 'enable', this.checked)" class="w-4 h-4 accent-sky-500">
-                            Este pedido tem aplicação
-                        </label>
-                    </div>
-                    ${on ? renderApplicationEditor('calc', app) : '<p class="text-xs text-bol-muted">Marque se o cliente vai deixar peças para aplicar: quantidade de peças, onde aplicar, tamanhos e fotos.</p>'}
+                <div class="bg-bol-surface border border-bol-cyan/40 rounded-2xl p-5 space-y-4">
+                    <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                        <i data-lucide="shirt" class="w-5 h-5 text-bol-cyan"></i>
+                        4. Aplicação nas Peças
+                    </h3>
+                    ${renderApplicationEditor('calc', app)}
                 </div>`;
         }
 
         function renderOrderApplicationSection(order) {
-            const app = order.application;
-            const on = !!(app && app.enabled);
+            if (!orderHasApplication(order)) return '';
+            const app = order.application || newApplication();
             return `
                 <div class="bg-bol-black border border-bol-border rounded-xl p-4 space-y-3">
-                    <div class="flex items-center justify-between gap-2">
-                        <span class="text-xs font-bold text-white flex items-center gap-1.5"><i data-lucide="shirt" class="w-4 h-4 text-bol-cyan"></i>Aplicação nas Peças</span>
-                        ${on ? `<button type="button" onclick="appAction('${order.id}', 'remove')" class="text-[11px] text-rose-400 hover:underline">Remover aplicação</button>` : ''}
-                    </div>
-                    ${on
-                        ? renderApplicationEditor(order.id, app)
-                        : `<button type="button" onclick="appAction('${order.id}', 'enable', true)" class="w-full py-2 rounded-xl border border-dashed border-bol-cyan/50 text-bol-cyan text-xs font-bold hover:bg-bol-cyan/10 transition">+ Adicionar aplicação (peças do cliente)</button>`}
+                    <span class="text-xs font-bold text-white flex items-center gap-1.5"><i data-lucide="shirt" class="w-4 h-4 text-bol-cyan"></i>Aplicação nas Peças</span>
+                    ${renderApplicationEditor(order.id, app)}
                 </div>`;
         }
 
@@ -3508,8 +3510,8 @@
                 sector: appState.calc.sector,
                 operator: appState.calc.operator,
                 createdAt: dateStr,
-                application: appState.calc.application && appState.calc.application.enabled
-                    ? JSON.parse(JSON.stringify(appState.calc.application))
+                application: productHasApplication(appState.calc.selectedProductId)
+                    ? { ...JSON.parse(JSON.stringify(getApplication('calc'))), enabled: true }
                     : null
             };
         }
@@ -5323,6 +5325,7 @@
                                                     ${p.technique}
                                                 </span>
                                                 <h4 class="text-sm font-extrabold text-white mt-1.5 leading-snug">${p.name}</h4>
+                                                ${p.hasApplication ? '<span class="inline-block mt-1 text-[10px] font-bold text-bol-cyan">🧵 Inclui aplicação</span>' : ''}
                                             </div>
 
                                             <div class="grid grid-cols-2 gap-2 bg-bol-black/70 border border-bol-border rounded-xl p-2.5 text-xs">
@@ -5424,6 +5427,7 @@
                     document.getElementById('prod-image-url').value = p.image || '';
                     document.getElementById('prod-image-preview').src = p.image || defaultPlaceholder;
                     document.getElementById('prod-desc').value = p.description || '';
+                    document.getElementById('prod-has-application').checked = Boolean(p.hasApplication);
                 }
             } else {
                 const nextSeq = String(appState.products.length + 1).padStart(3, '0');
@@ -5501,7 +5505,8 @@
                 price: parseFloat(document.getElementById('prod-price').value) || 60.00,
                 useTieredTable: billingType === 'meter' && document.getElementById('prod-use-tiered').checked,
                 image: imageVal,
-                description: document.getElementById('prod-desc').value.trim()
+                description: document.getElementById('prod-desc').value.trim(),
+                hasApplication: document.getElementById('prod-has-application').checked
             };
 
             if (id) {
