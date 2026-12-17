@@ -195,6 +195,20 @@ Pronto: acesse `https://crm.seudominio.com.br` — na loja e fora dela.
 
 ---
 
+## Instalar como app (celular e PC)
+
+O sistema pode ser instalado como app, com ícone na tela inicial e abrindo em tela cheia:
+- **Android / PC (Chrome ou Edge):** botão **Instalar app** no quadro do usuário (no celular, o
+  ícone ⬇ ao lado do menu ☰) ou na tela de login.
+- **iPhone / iPad:** o mesmo botão mostra o passo a passo: Compartilhar → **Adicionar à Tela de
+  Início**.
+
+A instalação só aparece quando o sistema é acessado pelo link com `https://` (link fixo ou
+temporário) ou por `localhost`. Pelo IP da rede local (`http://192.168...`) não aparece. O app
+continua precisando do PC da loja ligado: sem conexão, ele mostra uma tela de aviso.
+
+---
+
 ## Backup (importante!)
 
 ```bash

@@ -269,6 +269,7 @@ const MIME = {
     '.svg': 'image/svg+xml',
     '.pdf': 'application/pdf',
     '.ico': 'image/x-icon',
+    '.webmanifest': 'application/manifest+json; charset=utf-8',
     '.bin': 'application/octet-stream'
 };
 const EXT_BY_MIME = Object.fromEntries(Object.entries(MIME).map(([ext, mime]) => [mime.split(';')[0], ext]));
