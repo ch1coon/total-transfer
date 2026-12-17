@@ -98,6 +98,10 @@
                 box-shadow: none !important;
             }
         }
+        /* Botões que só fazem sentido em celular/tablet (ex.: Tirar Foto) */
+        .only-touch { display: none; }
+        @media (pointer: coarse) { .only-touch { display: inline-flex; } }
+        @media print { .only-touch { display: none !important; } }
     </style>
     <script src="/tt-sync.js"></script>
     <script src="/tt-ui.js"></script>
@@ -2663,11 +2667,18 @@
                                             <p class="text-[11px] text-bol-muted leading-tight">
                                                 Exibida na Ordem de Pedido e no Romaneio 2 Vias A4.
                                             </p>
-                                            <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-bol-card hover:bg-bol-hover border border-bol-border text-xs font-bold text-white cursor-pointer transition">
-                                                <i data-lucide="upload" class="w-3.5 h-3.5 text-bol-gold"></i>
-                                                <span>Selecionar Foto</span>
-                                                <input type="file" accept="image/*" onchange="handleCalcPhotoUpload(event)" class="hidden">
-                                            </label>
+                                            <div class="flex flex-wrap gap-2">
+                                                <label class="only-touch items-center gap-1.5 px-3 py-1.5 rounded-lg bg-bol-gold/15 hover:bg-bol-gold/25 border border-bol-gold/40 text-xs font-bold text-bol-gold cursor-pointer transition">
+                                                    <i data-lucide="camera" class="w-3.5 h-3.5"></i>
+                                                    <span>Tirar Foto</span>
+                                                    <input type="file" accept="image/*" capture="environment" onchange="handleCalcCameraPhoto(event)" class="hidden">
+                                                </label>
+                                                <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-bol-card hover:bg-bol-hover border border-bol-border text-xs font-bold text-white cursor-pointer transition">
+                                                    <i data-lucide="upload" class="w-3.5 h-3.5 text-bol-gold"></i>
+                                                    <span>Selecionar Foto</span>
+                                                    <input type="file" accept="image/*" onchange="handleCalcPhotoUpload(event)" class="hidden">
+                                                </label>
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
@@ -2945,6 +2956,47 @@
                 showToast(`Foto "${file.name}" carregada na arte!`, 'success');
             };
             reader.readAsDataURL(file);
+        }
+
+        // Foto tirada pela câmera do celular: reduz para no máx. 1600px (JPEG)
+        // para não pesar o pedido; a imagem sobe para o servidor ao salvar.
+        function shrinkPhoto(file, max = 1600, quality = 0.85) {
+            return new Promise((resolve, reject) => {
+                const url = URL.createObjectURL(file);
+                const img = new Image();
+                img.onload = () => {
+                    const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+                    const canvas = document.createElement('canvas');
+                    canvas.width = Math.round(img.naturalWidth * scale);
+                    canvas.height = Math.round(img.naturalHeight * scale);
+                    const ctx = canvas.getContext('2d');
+                    ctx.fillStyle = '#fff';
+                    ctx.fillRect(0, 0, canvas.width, canvas.height);
+                    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                    URL.revokeObjectURL(url);
+                    resolve(canvas.toDataURL('image/jpeg', quality));
+                };
+                img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Não foi possível ler a foto.')); };
+                img.src = url;
+            });
+        }
+
+        async function handleCalcCameraPhoto(event) {
+            const file = event.target.files[0];
+            event.target.value = '';
+            if (!file) return;
+            try {
+                appState.calc.artPreview = await shrinkPhoto(file);
+                if (!appState.calc.artFile) {
+                    const d = new Date();
+                    const pad = n => String(n).padStart(2, '0');
+                    appState.calc.artFile = `foto_${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}.jpg`;
+                }
+                renderCurrentView();
+                showToast('Foto tirada e anexada ao pedido!', 'success');
+            } catch (err) {
+                showToast(err.message, 'warning');
+            }
         }
 
         function handleCalcProductionFileAttach(event) {
