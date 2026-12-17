@@ -41,8 +41,12 @@ marque os módulos de cada um.
 
 **PC novo, sem nada instalado:** baixe só o
 [INSTALAR.bat](https://raw.githubusercontent.com/ch1coon/total-transfer/main/INSTALAR.bat)
-(no navegador: botão direito → "Salvar link como…") e dê dois cliques. Ele instala Git e Node.js,
-baixa o sistema em `C:\TotalTransfer`, cria atalhos na área de trabalho e já inicia.
+(no navegador: botão direito → "Salvar link como…") e dê dois cliques. Primeiro ele pergunta
+**onde instalar**: Enter usa `C:\TotalTransfer`, **E** abre uma janela para escolher a pasta, ou
+digite o caminho completo (ex.: `D:\Sistemas\TotalTransfer`). Use uma pasta sem acentos e fora de
+"Arquivos de Programas". Depois ele instala Git e Node.js, baixa o sistema, cria atalhos na área
+de trabalho e já inicia. Os passos deste guia que citam `C:\TotalTransfer` valem para a pasta
+escolhida.
 
 Uso no dia a dia:
 
