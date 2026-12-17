@@ -68,6 +68,7 @@
                     ${u.isAdmin ? `<button onclick="TTUI.openUsers()" class="py-1.5 rounded-lg bg-bol-black hover:bg-bol-hover border border-bol-border text-[11px] font-semibold text-slate-200 flex items-center justify-center gap-1"><i data-lucide="users-round" class="w-3.5 h-3.5 text-bol-cyan"></i>Usuários</button>` : ''}
                     <button onclick="TTUI.openPassword()" class="py-1.5 rounded-lg bg-bol-black hover:bg-bol-hover border border-bol-border text-[11px] font-semibold text-slate-200 flex items-center justify-center gap-1"><i data-lucide="key-round" class="w-3.5 h-3.5 text-bol-gold"></i>Senha</button>
                 </div>
+                ${u.isAdmin ? `<button onclick="TTUI.openSystem()" class="w-full py-1.5 rounded-lg bg-bol-black hover:bg-bol-hover border border-bol-border text-[11px] font-semibold text-slate-200 flex items-center justify-center gap-1"><i data-lucide="refresh-cw" class="w-3.5 h-3.5 text-emerald-400"></i>Atualizar sistema</button>` : ''}
                 <button data-install-app onclick="TTPWA.install()" class="hidden w-full py-1.5 rounded-lg bg-bol-cyan/15 hover:bg-bol-cyan/25 border border-bol-cyan/40 text-[11px] font-bold text-bol-cyan flex items-center justify-center gap-1"><i data-lucide="download" class="w-3.5 h-3.5"></i>Instalar app</button>
             </div>`;
         TTSync.setStatus('ok');
@@ -454,6 +455,18 @@
 
     function checkUpdates() { return loadSystem(true); }
 
+    // Atalho do quadro do usuário: abre direto a aba Sistema e já verifica.
+    async function openSystem() {
+        adminTab = 'system';
+        try {
+            setData(await TTSync.api('/api/admin/users'));
+        } catch (err) {
+            return toast(err.message, 'warning');
+        }
+        renderSystem();
+        loadSystem(true);
+    }
+
     function restartOverlay(text) {
         let el = document.getElementById('tt-restart-overlay');
         if (!el) {
@@ -502,6 +515,6 @@
         openUsers, showAdminTab, editUser, submitUser, deleteUser, toggleAdminBox, renderUserModules,
         editSector, submitSector, deleteSector,
         openPassword, submitPassword, close,
-        checkUpdates, restartSystem
+        checkUpdates, restartSystem, openSystem
     };
 })();
