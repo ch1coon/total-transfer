@@ -1471,10 +1471,14 @@
             if (romaneioBadge) romaneioBadge.textContent = appState.romaneioArchive.length;
         }
 
+        // O lucide recria TODO elemento com data-lucide, inclusive os <svg> já
+        // desenhados. Por isso só roda quando há <i> novo e, depois, tira a marca
+        // dos <svg> para eles não serem refeitos (o que fazia os ícones piscarem).
         function refreshLucideIcons() {
-            if (window.lucide && typeof window.lucide.createIcons === 'function') {
-                window.lucide.createIcons();
-            }
+            if (!window.lucide || typeof window.lucide.createIcons !== 'function') return;
+            if (!document.querySelector('i[data-lucide]')) return;
+            window.lucide.createIcons();
+            document.querySelectorAll('svg[data-lucide]').forEach(svg => svg.removeAttribute('data-lucide'));
         }
 
         // =========================================================================
@@ -2236,22 +2240,97 @@
             renderCurrentView();
         }
 
+        // Ao trocar de módulo a área é montada do zero. Dentro do mesmo módulo
+        // (digitação, cliques, mudanças de outro usuário) só o que mudou é
+        // aplicado na tela: campos, imagens e ícones continuam os mesmos
+        // elementos, então nada pisca, o cursor fica no lugar e a rolagem não pula.
+        let lastRenderedTab = null;
+
         function renderCurrentView() {
             const workspace = document.getElementById('main-workspace');
             if (!workspace) return;
 
+            let html = '';
             switch (appState.activeTab) {
-                case 'dashboard': workspace.innerHTML = renderDashboardModule(); break;
-                case 'calculator': workspace.innerHTML = renderCalculatorModule(); break;
-                case 'orders': workspace.innerHTML = renderOrdersModule(); break;
-                case 'romaneio': workspace.innerHTML = renderRomaneioModule(); break;
-                case 'daily_report': workspace.innerHTML = renderDailyReportModule(); break;
-                case 'clients': workspace.innerHTML = renderClientsModule(); break;
-                case 'products': workspace.innerHTML = renderProductsModule(); break;
-                case 'tasks': workspace.innerHTML = renderTasksModule(); break;
-                case 'whatsapp': workspace.innerHTML = renderWhatsAppModule(); break;
+                case 'dashboard': html = renderDashboardModule(); break;
+                case 'calculator': html = renderCalculatorModule(); break;
+                case 'orders': html = renderOrdersModule(); break;
+                case 'romaneio': html = renderRomaneioModule(); break;
+                case 'daily_report': html = renderDailyReportModule(); break;
+                case 'clients': html = renderClientsModule(); break;
+                case 'products': html = renderProductsModule(); break;
+                case 'tasks': html = renderTasksModule(); break;
+                case 'whatsapp': html = renderWhatsAppModule(); break;
             }
+
+            if (lastRenderedTab === appState.activeTab) {
+                const next = document.createElement('div');
+                next.innerHTML = html;
+                morphChildren(workspace, next);
+            } else {
+                workspace.innerHTML = html;
+            }
+            lastRenderedTab = appState.activeTab;
             refreshLucideIcons();
+        }
+
+        function morphChildren(from, to) {
+            const oldNodes = [...from.childNodes];
+            const newNodes = [...to.childNodes];
+            newNodes.forEach((node, i) => {
+                if (i < oldNodes.length) morphNode(oldNodes[i], node);
+                else from.appendChild(node);
+            });
+            for (let i = newNodes.length; i < oldNodes.length; i++) oldNodes[i].remove();
+        }
+
+        // Ícone já desenhado (<svg class="lucide lucide-nome ...">) que continua
+        // igual no HTML novo (<i data-lucide="nome" class="...">): mantém.
+        function isSameIcon(cur, next) {
+            if (cur.nodeName !== 'svg' || next.nodeName !== 'I') return false;
+            const name = next.getAttribute('data-lucide');
+            if (!name || !cur.classList.contains(`lucide-${name}`)) return false;
+            const curClasses = [...cur.classList].filter(c => c !== 'lucide' && c !== `lucide-${name}`).join(' ');
+            return curClasses === [...next.classList].join(' ');
+        }
+
+        function morphNode(cur, next) {
+            if (isSameIcon(cur, next)) return;
+            if (cur.nodeType !== next.nodeType || cur.nodeName !== next.nodeName ||
+                (cur.nodeName === 'INPUT' && cur.type !== next.type)) {
+                cur.replaceWith(next);
+                return;
+            }
+            if (cur.nodeType !== 1) {
+                if (cur.nodeValue !== next.nodeValue) cur.nodeValue = next.nodeValue;
+                return;
+            }
+            for (const { name } of [...cur.attributes]) {
+                if (!next.hasAttribute(name)) cur.removeAttribute(name);
+            }
+            for (const { name, value } of [...next.attributes]) {
+                if (cur.getAttribute(name) !== value) cur.setAttribute(name, value);
+            }
+            switch (cur.nodeName) {
+                case 'INPUT':
+                    if (cur.type === 'checkbox' || cur.type === 'radio') cur.checked = next.hasAttribute('checked');
+                    else if (cur.type !== 'file') {
+                        const v = next.getAttribute('value') ?? '';
+                        if (cur.value !== v) cur.value = v;
+                    }
+                    return;
+                case 'TEXTAREA':
+                    if (cur.value !== next.value) cur.value = next.value;
+                    return;
+                case 'SELECT': {
+                    morphChildren(cur, next);
+                    const idx = [...next.options].findIndex(o => o.hasAttribute('selected'));
+                    const want = idx >= 0 ? idx : (cur.options.length ? 0 : -1);
+                    if (cur.selectedIndex !== want) cur.selectedIndex = want;
+                    return;
+                }
+            }
+            morphChildren(cur, next);
         }
 
         // =========================================================================

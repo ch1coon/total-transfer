@@ -13,6 +13,15 @@ const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
 const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, 'data'));
 const PUBLIC_DIR = path.join(__dirname, 'public');
+// "Impressão digital" das telas: muda quando o código do site muda. Vai em toda
+// resposta da API; o navegador com uma versão antiga aberta mostra "Recarregar".
+const FRONTEND_VERSION = (() => {
+    const h = crypto.createHash('sha256');
+    for (const f of fs.readdirSync(PUBLIC_DIR).filter(f => /\.(html|js)$/.test(f)).sort()) {
+        h.update(f).update(fs.readFileSync(path.join(PUBLIC_DIR, f)));
+    }
+    return h.digest('hex').slice(0, 12);
+})();
 const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
 const SESSION_DAYS = 30;
 const MAX_JSON_BYTES = 20 * 1024 * 1024;
@@ -225,6 +234,7 @@ function send(res, status, body, headers = {}) {
     res.writeHead(status, {
         'Content-Type': isBuf || typeof body === 'string' ? 'text/plain; charset=utf-8' : 'application/json; charset=utf-8',
         'Cache-Control': 'no-store',
+        'X-TT-Version': FRONTEND_VERSION,
         ...headers
     });
     res.end(payload);

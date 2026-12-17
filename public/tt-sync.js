@@ -35,6 +35,22 @@
     // -----------------------------------------------------------------------
     // HTTP
     // -----------------------------------------------------------------------
+    // Versão das telas: se o servidor foi atualizado com esta página aberta,
+    // mostra uma faixa para recarregar (não recarrega sozinho para não perder
+    // o que estiver sendo digitado).
+    let pageVersion = null;
+    function checkVersion(v) {
+        if (!v) return;
+        if (!pageVersion) { pageVersion = v; return; }
+        if (v === pageVersion || document.getElementById('tt-update-bar')) return;
+        const bar = document.createElement('div');
+        bar.id = 'tt-update-bar';
+        bar.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:70;display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:14px;background:#0f2a1c;border:1px solid #10b981;color:#d1fae5;font:600 13px system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.5);max-width:calc(100vw - 24px)';
+        bar.innerHTML = '<span>O sistema foi atualizado.</span><button type="button" style="padding:6px 12px;border-radius:10px;background:#10b981;color:#04130b;font-weight:800;border:0;cursor:pointer">Recarregar</button>';
+        bar.querySelector('button').onclick = () => location.reload();
+        document.body.appendChild(bar);
+    }
+
     async function api(path, options = {}) {
         const res = await fetch(path, {
             method: options.method || 'GET',
@@ -46,6 +62,7 @@
             },
             body: options.body instanceof Blob ? options.body : options.body ? JSON.stringify(options.body) : undefined
         });
+        checkVersion(res.headers.get('X-TT-Version'));
         if (res.status === 401) {
             window.location.href = '/login';
             throw new Error('Sessão expirada');
