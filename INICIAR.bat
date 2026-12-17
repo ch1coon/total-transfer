@@ -93,7 +93,9 @@ if errorlevel 1 (
 REM --- 4. Sobe o servidor ----------------------------------------------------
 echo  Iniciando o sistema...
 if exist server.log del server.log
-start "TT Servidor - NAO FECHE" /min cmd /k ""%NODE%" server.js > server.log 2>&1"
+REM O servidor roda dentro do deploy\servidor.bat (reabre se cair e permite reiniciar pelo site).
+copy /y "deploy\servidor.bat" "%TEMP%\tt-servidor.bat" >nul
+start "TT Servidor - NAO FECHE" /min cmd /k ""%TEMP%\tt-servidor.bat""
 
 set /a TENTATIVAS=0
 :aguarda_servidor
@@ -155,23 +157,9 @@ set "TF_TOKEN="
 powershell -NoProfile -Command "$u = '%TF_LINK%'; $ok = $false; for ($i = 0; $i -lt 60 -and -not $ok; $i++) { Start-Sleep 1; $t = Get-Content -Raw -ErrorAction SilentlyContinue 'tunnel.log'; if ($t -match 'Registered tunnel connection') { $ok = $true } }; if (-not $ok) { $t = Get-Content -Raw -ErrorAction SilentlyContinue 'tunnel.log'; if ($t -match 'Unauthorized|invalid|token') { Write-Host '  O token do link fixo foi recusado. Rode o CONFIGURAR-LINK-FIXO.bat de novo.' -ForegroundColor Red } else { Write-Host '  Nao foi possivel conectar o link fixo (sem internet?). Veja o arquivo tunnel.log' -ForegroundColor Red }; Write-Host '  Neste computador o sistema funciona em http://localhost:%PORT%'; exit }; $web = $false; for ($j = 0; $j -lt 20 -and -not $web; $j++) { try { Invoke-WebRequest -UseBasicParsing ($u + '/login') -TimeoutSec 5 | Out-Null; $web = $true } catch { Start-Sleep 3 } }; if (-not $web) { Write-Host '  Tunel conectado, mas o link ainda nao respondeu. Confira no painel da Cloudflare se o endereco do servico e http://127.0.0.1:%PORT%' -ForegroundColor Yellow }; Set-Content -Path 'LINK-ATUAL.txt' -Value $u; Set-Clipboard -Value $u; Write-Host ''; Write-Host '  ==================================================' -ForegroundColor Yellow; Write-Host '   LINK DO SISTEMA (fixo, nao muda):' -ForegroundColor Yellow; Write-Host ''; Write-Host ('   ' + $u) -ForegroundColor Green; Write-Host ''; Write-Host '  ==================================================' -ForegroundColor Yellow; if ($web) { Start-Process $u }"
 
 :rodando
-echo.
-echo  Deixe esta janela aberta (pode minimizar).
-
-REM --- 6. Desligar ------------------------------------------------------------
-:espera
-echo.
-set "OPCAO="
-set /p OPCAO= Para DESLIGAR o sistema, digite S e aperte Enter:
-if /i not "%OPCAO%"=="S" goto espera
-
-echo  Desligando...
-taskkill /FI "WINDOWTITLE eq TT Tunel*" /T /F >nul 2>nul
-taskkill /FI "WINDOWTITLE eq TT Servidor*" /T /F >nul 2>nul
-if exist LINK-ATUAL.txt del LINK-ATUAL.txt
-echo  Sistema desligado.
-timeout /t 2 >nul
-exit /b
+REM --- 6. Espera o S para desligar (de uma copia, ver deploy\desligar.bat) -----
+copy /y "deploy\desligar.bat" "%TEMP%\tt-desligar.bat" >nul
+"%TEMP%\tt-desligar.bat"
 
 :sem_node
 echo.

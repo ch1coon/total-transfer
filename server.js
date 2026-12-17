@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { DatabaseSync } = require('node:sqlite');
+const { execFile } = require('node:child_process');
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
@@ -508,6 +509,22 @@ async function handleApi(req, res, url, user) {
         return send(res, 200, { seq: r.to });
     }
 
+    if (p === '/api/admin/system' && m === 'GET') {
+        return send(res, 200, await systemInfo(url.searchParams.get('check') === '1'));
+    }
+
+    if (p === '/api/admin/system/restart' && m === 'POST') {
+        if (!SUPERVISED) return send(res, 409, { error: 'Este servidor não foi aberto pelo INICIAR.bat novo. Feche o sistema no PC da loja e abra pelo INICIAR.bat uma vez; depois o reinício pelo site passa a funcionar.' });
+        if (restarting) return send(res, 409, { error: 'O sistema já está reiniciando.' });
+        restarting = true;
+        const update = await pullUpdate();
+        console.log(`[${new Date().toLocaleString('pt-BR')}] Reinício pedido pelo site por ${user.username}${update.changed ? ' (com atualização)' : ''}.`);
+        send(res, 200, { restarting: true, startedAt: STARTED_AT, update });
+        // Dá tempo da resposta chegar ao navegador antes de sair.
+        setTimeout(() => process.exit(RESTART_EXIT_CODE), 700);
+        return;
+    }
+
     if (p === '/api/admin/users' && m === 'GET') return send(res, 200, { users: listUsers(), sectors: listSectors(), modules: MODULES });
 
     // --- Setores de acesso ---
@@ -590,6 +607,63 @@ async function handleApi(req, res, url, user) {
     }
 
     return send(res, 404, { error: 'Rota não encontrada.' });
+}
+
+
+// ---------------------------------------------------------------------------
+// Sistema: versão (git) e reinício pelo site
+// ---------------------------------------------------------------------------
+// O INICIAR.bat roda o servidor dentro de deploy/servidor.bat, que define
+// TT_SUPERVISOR=1 e reabre o servidor quando ele sai. Código 75 = reinício
+// pedido pelo site (a atualização já foi baixada aqui antes de sair).
+const SUPERVISED = process.env.TT_SUPERVISOR === '1';
+const RESTART_EXIT_CODE = 75;
+const STARTED_AT = Date.now();
+let restarting = false;
+
+function git(args, timeout = 20000) {
+    return new Promise(resolve => {
+        execFile(process.env.GIT || 'git', args, {
+            cwd: __dirname, timeout, windowsHide: true,
+            env: { ...process.env, GIT_TERMINAL_PROMPT: '0' }
+        }, (err, stdout, stderr) => resolve({ ok: !err, out: String(stdout || '').trim(), err: String(stderr || (err && err.message) || '').trim() }));
+    });
+}
+
+const SEP = '\x1f';
+function parseCommits(out) {
+    return out ? out.split('\n').map(line => { const [hash, date, ...rest] = line.split(SEP); return { hash, date, subject: rest.join(' ') }; }) : [];
+}
+
+async function systemInfo(checkUpdates) {
+    const info = { supervised: SUPERVISED, startedAt: STARTED_AT, node: process.version, version: null, pending: null, warning: null };
+    const head = await git(['log', '-1', `--format=%h${SEP}%cI${SEP}%s`]);
+    if (!head.ok || !head.out) {
+        info.warning = 'Esta pasta não está ligada ao GitHub (sem git): não dá para atualizar por aqui.';
+        return info;
+    }
+    info.version = parseCommits(head.out)[0];
+    if (checkUpdates) {
+        const fetch = await git(['fetch', '-q'], 30000);
+        if (!fetch.ok) info.warning = 'Não foi possível verificar atualizações agora (sem internet?).';
+        else {
+            const log = await git(['log', 'HEAD..@{u}', `--format=%h${SEP}%cI${SEP}%s`]);
+            info.pending = log.ok ? parseCommits(log.out) : null;
+        }
+    }
+    return info;
+}
+
+async function pullUpdate() {
+    const before = await git(['rev-parse', 'HEAD']);
+    if (!before.ok) return { ok: false, changed: false, error: 'Sem git nesta pasta; reiniciando com a versão atual.' };
+    const pull = await git(['pull', '--ff-only', '-q'], 90000);
+    const after = await git(['rev-parse', 'HEAD']);
+    return {
+        ok: pull.ok,
+        changed: after.ok && after.out !== before.out,
+        error: pull.ok ? null : 'Não foi possível baixar a atualização (sem internet?); reiniciando com a versão atual.'
+    };
 }
 
 const server = http.createServer(async (req, res) => {

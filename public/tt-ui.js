@@ -153,9 +153,9 @@
     function tabsHeader() {
         const tab = (key, label, count) => `
             <button onclick="TTUI.showAdminTab('${key}')" class="px-4 py-2 rounded-xl text-xs font-bold border ${adminTab === key ? 'bg-bol-cyan/15 border-bol-cyan/50 text-bol-cyan' : 'bg-bol-card border-bol-border text-bol-muted hover:text-white'}">
-                ${label} <span class="opacity-70">(${count})</span>
+                ${label}${count === undefined ? '' : ` <span class="opacity-70">(${count})</span>`}
             </button>`;
-        return `<div class="flex gap-2 mb-5">${tab('users', 'Usuários', users.length)}${tab('sectors', 'Setores de acesso', sectors.length)}</div>`;
+        return `<div class="flex flex-wrap gap-2 mb-5">${tab('users', 'Usuários', users.length)}${tab('sectors', 'Setores de acesso', sectors.length)}${tab('system', 'Sistema')}</div>`;
     }
 
     function renderUsers() {
@@ -210,6 +210,7 @@
 
     function showAdminTab(tab) {
         adminTab = tab;
+        if (tab === 'system') { renderSystem(); if (!sysInfo) loadSystem(false); return; }
         tab === 'sectors' ? renderSectors() : renderUsers();
     }
 
@@ -385,10 +386,122 @@
         }
     }
 
+
+    // -----------------------------------------------------------------------
+    // Sistema: versão, atualizações e reinício pelo site
+    // -----------------------------------------------------------------------
+    let sysInfo = null;
+    let sysChecking = false;
+
+    function fmtDate(iso) {
+        const d = new Date(iso);
+        return isNaN(d) ? '' : d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    }
+
+    function renderSystem() {
+        const i = sysInfo;
+        let body;
+        if (!i) {
+            body = '<p class="text-sm text-bol-muted py-6 text-center">Carregando...</p>';
+        } else {
+            const pending = i.pending;
+            const updates = sysChecking
+                ? '<p class="text-xs text-bol-muted">Verificando no GitHub...</p>'
+                : pending === null
+                    ? '<p class="text-xs text-bol-muted">Clique em "Verificar atualizações" para ver se há versão nova.</p>'
+                    : pending.length
+                        ? `<p class="text-xs font-bold text-emerald-400 mb-1">${pending.length} atualização(ões) disponível(is):</p>
+                           <ul class="text-xs text-slate-300 space-y-0.5 max-h-40 overflow-y-auto">${pending.map(c => `<li>• ${esc(c.subject)} <span class="text-bol-muted">(${esc(fmtDate(c.date))})</span></li>`).join('')}</ul>`
+                        : '<p class="text-xs text-emerald-400 font-semibold">O sistema já está na versão mais recente.</p>';
+            body = `
+                <div class="space-y-4">
+                    <div class="bg-bol-card border border-bol-border rounded-xl p-4 space-y-1 text-xs">
+                        <p><span class="text-bol-muted">Versão instalada:</span> <b class="text-white">${i.version ? `${esc(i.version.subject)}` : '—'}</b></p>
+                        ${i.version ? `<p class="text-bol-muted">Código ${esc(i.version.hash)} · ${esc(fmtDate(i.version.date))}</p>` : ''}
+                        <p><span class="text-bol-muted">Ligado desde:</span> <span class="text-slate-200">${esc(fmtDate(new Date(i.startedAt).toISOString()))}</span></p>
+                    </div>
+                    ${i.warning ? `<p class="text-xs text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-xl p-3">${esc(i.warning)}</p>` : ''}
+                    <div class="bg-bol-card border border-bol-border rounded-xl p-4 space-y-2">
+                        <div class="flex items-center justify-between gap-3">
+                            <p class="text-sm font-bold text-white">Atualizações</p>
+                            <button onclick="TTUI.checkUpdates()" ${sysChecking ? 'disabled' : ''} class="${btnGhost} disabled:opacity-50">Verificar atualizações</button>
+                        </div>
+                        ${updates}
+                    </div>
+                    <div class="bg-bol-card border border-bol-border rounded-xl p-4 space-y-2">
+                        <p class="text-sm font-bold text-white">Atualizar e reiniciar</p>
+                        <p class="text-xs text-bol-muted">Baixa a versão mais nova (se houver) e reinicia o sistema no PC da loja. Leva poucos segundos; quem estiver usando só precisa esperar a tela voltar. Nada do que foi salvo se perde.</p>
+                        ${i.supervised
+                            ? `<button onclick="TTUI.restartSystem()" class="${btnPrimary}">Atualizar e reiniciar agora</button>`
+                            : '<p class="text-xs text-amber-300">Para liberar este botão, feche o sistema no PC da loja (S + Enter na janela) e abra de novo pelo INICIAR.bat. Só é preciso fazer isso uma vez.</p>'}
+                    </div>
+                </div>`;
+        }
+        open('Usuários e permissões', tabsHeader() + body);
+    }
+
+    async function loadSystem(check) {
+        try {
+            if (check) { sysChecking = true; if (adminTab === 'system') renderSystem(); }
+            sysInfo = await TTSync.api('/api/admin/system' + (check ? '?check=1' : ''));
+        } catch (err) {
+            toast(err.message, 'warning');
+        } finally {
+            sysChecking = false;
+            if (adminTab === 'system' && document.getElementById('tt-admin-modal')?.classList.contains('flex')) renderSystem();
+        }
+    }
+
+    function checkUpdates() { return loadSystem(true); }
+
+    function restartOverlay(text) {
+        let el = document.getElementById('tt-restart-overlay');
+        if (!el) {
+            el = document.createElement('div');
+            el.id = 'tt-restart-overlay';
+            el.className = 'fixed inset-0 z-[60] flex items-center justify-center bg-black/85 backdrop-blur-sm p-6';
+            document.body.appendChild(el);
+        }
+        el.innerHTML = `<div class="bg-bol-surface border border-bol-border rounded-2xl p-6 max-w-sm w-full text-center space-y-3">
+            <div class="mx-auto w-10 h-10 rounded-full border-4 border-bol-cyan/30 border-t-bol-cyan animate-spin"></div>
+            <p class="text-sm font-bold text-white">${esc(text)}</p>
+            <p id="tt-restart-sub" class="text-xs text-bol-muted">A tela volta sozinha quando o sistema estiver pronto.</p>
+        </div>`;
+    }
+
+    async function restartSystem() {
+        if (!confirm('Atualizar e reiniciar o sistema agora?\n\nQuem estiver usando vai ver uma tela de espera por alguns segundos.')) return;
+        restartOverlay('Baixando atualização e reiniciando...');
+        let r;
+        try {
+            r = await TTSync.api('/api/admin/system/restart', { method: 'POST' });
+        } catch (err) {
+            document.getElementById('tt-restart-overlay')?.remove();
+            return toast(err.message, 'warning');
+        }
+        restartOverlay(r.update?.changed ? 'Versão nova baixada. Reiniciando...' : 'Reiniciando o sistema...');
+        if (r.update?.error) document.getElementById('tt-restart-sub').textContent = r.update.error;
+        const oldStart = r.startedAt;
+        const deadline = Date.now() + 120000;
+        await new Promise(res => setTimeout(res, 2500));
+        while (Date.now() < deadline) {
+            try {
+                const res = await fetch('/api/admin/system', { credentials: 'same-origin', cache: 'no-store', headers: { 'X-Requested-With': 'TTSync' } });
+                if (res.ok) {
+                    const info = await res.json();
+                    if (info.startedAt !== oldStart) { location.reload(); return; }
+                }
+            } catch { /* servidor ainda reiniciando */ }
+            await new Promise(res => setTimeout(res, 2000));
+        }
+        document.getElementById('tt-restart-sub').textContent = 'Está demorando mais que o normal. Aguarde mais um pouco e atualize a página (F5). Se não voltar, confira o PC da loja.';
+    }
+
     window.TTUI = {
         canAccess, firstAllowedTab, applyPermissions, renderUserBox,
         openUsers, showAdminTab, editUser, submitUser, deleteUser, toggleAdminBox, renderUserModules,
         editSector, submitSector, deleteSector,
-        openPassword, submitPassword, close
+        openPassword, submitPassword, close,
+        checkUpdates, restartSystem
     };
 })();

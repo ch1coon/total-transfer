@@ -135,8 +135,19 @@ git push
 4. Use o `INICIAR.bat` normalmente.
 
 **No PC da loja — para atualizar:** o `INICIAR.bat` já atualiza sozinho toda vez que é aberto.
-Se o sistema já estiver rodando, use **`ATUALIZAR.bat`**: ele desliga o sistema, baixa a versão
-nova e inicia de novo (o link do túnel muda). Peça para a equipe apertar F5.
+
+**Pelo site (sem ir até o PC):** um administrador abre **Usuários → aba Sistema**.
+- **Verificar atualizações** mostra as versões novas que existem no GitHub.
+- **Atualizar e reiniciar agora** baixa a versão nova e reinicia só o servidor, em poucos segundos.
+- O link não muda e os dados não são mexidos. A tela de quem está usando volta sozinha.
+- Para funcionar, o sistema precisa ter sido aberto por um `INICIAR.bat` desta versão ou mais nova.
+
+**Se o servidor travar ou fechar sozinho:** ele reabre em 5 segundos. Isso é feito pelo
+`deploy\servidor.bat`, que o `INICIAR.bat` usa.
+
+Se o sistema já estiver rodando, também dá para usar o **`ATUALIZAR.bat`**. Ele desliga tudo,
+baixa a versão nova e inicia de novo; com o link temporário, o link muda. Peça para a equipe
+apertar F5.
 
 > Não edite arquivos direto no PC da loja — faça as mudanças aqui e envie pelo Git.
 
