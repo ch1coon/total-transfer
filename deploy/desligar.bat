@@ -15,8 +15,8 @@ set /p OPCAO= Para DESLIGAR o sistema, digite S e aperte Enter:
 if /i not "%OPCAO%"=="S" goto espera
 
 echo  Desligando...
-taskkill /FI "WINDOWTITLE eq TT Tunel*" /T /F >nul 2>nul
-taskkill /FI "WINDOWTITLE eq TT Servidor*" /T /F >nul 2>nul
+taskkill /FI "IMAGENAME eq cmd.exe" /FI "WINDOWTITLE eq TT Tunel*" /T /F >nul 2>nul
+taskkill /FI "IMAGENAME eq cmd.exe" /FI "WINDOWTITLE eq TT Servidor*" /T /F >nul 2>nul
 if exist LINK-ATUAL.txt del LINK-ATUAL.txt
 echo  Sistema desligado.
 timeout /t 2 >nul

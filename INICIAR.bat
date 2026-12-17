@@ -110,7 +110,7 @@ echo  ------------------------------------------
 if exist server.log type server.log
 echo  ------------------------------------------
 echo  Mande uma foto desta tela para o suporte.
-taskkill /FI "WINDOWTITLE eq TT Servidor*" /T /F >nul 2>nul
+taskkill /FI "IMAGENAME eq cmd.exe" /FI "WINDOWTITLE eq TT Servidor*" /T /F >nul 2>nul
 pause
 exit /b
 

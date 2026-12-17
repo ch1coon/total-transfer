@@ -31,9 +31,10 @@ if not exist .git (
 )
 
 echo  Desligando o sistema...
-taskkill /FI "WINDOWTITLE eq TT Tunel*" /T /F >nul 2>nul
-taskkill /FI "WINDOWTITLE eq TT Servidor*" /T /F >nul 2>nul
-taskkill /FI "WINDOWTITLE eq Total Transfer BOL*" /T /F >nul 2>nul
+REM So janelas do Prompt (cmd.exe): o navegador/app com o sistema aberto tem o mesmo titulo.
+taskkill /FI "IMAGENAME eq cmd.exe" /FI "WINDOWTITLE eq TT Tunel*" /T /F >nul 2>nul
+taskkill /FI "IMAGENAME eq cmd.exe" /FI "WINDOWTITLE eq TT Servidor*" /T /F >nul 2>nul
+taskkill /FI "IMAGENAME eq cmd.exe" /FI "WINDOWTITLE eq Total Transfer BOL*" /T /F >nul 2>nul
 timeout /t 2 /nobreak >nul
 
 echo  Baixando atualizacoes...
