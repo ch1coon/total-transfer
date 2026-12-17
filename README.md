@@ -56,6 +56,40 @@ Uso no dia a dia:
 O link **muda toda vez que o sistema é reiniciado**. Para iniciar junto com o Windows: tecla
 `Win+R` → `shell:startup` → crie ali um atalho para o `INICIAR.bat`.
 
+### Link fixo (com domínio)
+
+Com um domínio, o link vira algo como `https://sistema.totaltransfer.com.br` e **nunca muda**.
+O sistema continua rodando no PC da loja, com o mesmo `INICIAR.bat`. Custo: só o domínio
+(~R$ 40/ano). A Cloudflare é grátis.
+
+**1. Domínio** (uma vez, em qualquer computador)
+1. Registre o domínio no [Registro.br](https://registro.br).
+2. Na [Cloudflare](https://dash.cloudflare.com): **Adicionar um domínio** → plano **Free**. Ela
+   mostra dois **servidores DNS** (nameservers). No Registro.br, abra o domínio → **DNS** →
+   **Alterar servidores DNS** e coloque os dois da Cloudflare. A ativação leva de minutos a
+   algumas horas, e a Cloudflare avisa por e-mail.
+
+**2. Túnel** (uma vez, em qualquer computador)
+1. Na Cloudflare: **Zero Trust → Redes → Túneis → Criar um túnel** → **Cloudflared** →
+   nome `loja`.
+2. A tela mostra comandos de instalação. Escolha **Windows** e **copie o comando**
+   (`cloudflared.exe service install eyJ...`). **Não precisa rodar esse comando.** Mande ele
+   para você mesmo (WhatsApp/e-mail) para usar no PC da loja.
+3. Avance para **Nomes de host públicos**: subdomínio `sistema`, domínio
+   `totaltransfer.com.br`, Tipo **HTTP**, URL **`127.0.0.1:3005`**. Use `127.0.0.1`, não
+   `localhost`. Salve.
+
+**3. No PC da loja** (uma vez)
+1. Abra o `INICIAR.bat` para ele baixar a versão nova, depois feche o sistema (**S** + Enter).
+2. Dê dois cliques em **`CONFIGURAR-LINK-FIXO.bat`**: cole o endereço
+   (`https://sistema.totaltransfer.com.br`) e depois o comando copiado no passo 2.
+3. Abra o `INICIAR.bat`. Ele conecta o link fixo e mostra o endereço na tela.
+
+O token fica só no arquivo `TUNEL-FIXO.txt` do PC da loja (ele não vai para o GitHub). Ele
+**não dá acesso à sua conta** da Cloudflare: só permite ligar esse túnel. Se o PC for
+comprometido, apague o túnel no painel da Cloudflare e crie outro. Para voltar ao link
+temporário, apague o `TUNEL-FIXO.txt`.
+
 ---
 
 ## Atualizar o PC da loja (Git)
@@ -86,7 +120,10 @@ nova e inicia de novo (o link do túnel muda). Peça para a equipe apertar F5.
 
 ---
 
-## Colocar no ar com domínio
+## Colocar no ar com domínio (avançado: serviço do Windows ou VPS)
+
+> Para o PC da loja com o `INICIAR.bat`, use o passo a passo **"Link fixo (com domínio)"** acima,
+> que é mais simples. Esta seção é para rodar como serviço (sem janela) ou numa VPS.
 
 O mesmo passo a passo serve para o **PC da loja** ou para uma **VPS**. Usamos o
 **Cloudflare Tunnel** (gratuito): ele publica o sistema em `https://seudominio.com.br` com HTTPS,

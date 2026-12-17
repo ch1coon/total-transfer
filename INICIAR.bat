@@ -116,9 +116,11 @@ exit /b
 echo  Sistema rodando em http://localhost:%PORT%
 
 REM --- 5. Sobe o tunel e captura o link -------------------------------------
-echo  Criando link de acesso externo... (pode levar ate 30 segundos)
 if exist tunnel.log del tunnel.log
 if exist LINK-ATUAL.txt del LINK-ATUAL.txt
+REM Link fixo configurado (CONFIGURAR-LINK-FIXO.bat)? Usa ele; senao, link temporario.
+if exist TUNEL-FIXO.txt goto tunel_fixo
+echo  Criando link de acesso externo... (pode levar ate 30 segundos)
 start "TT Tunel - NAO FECHE" /min cmd /c "cloudflared tunnel --no-autoupdate --url http://127.0.0.1:%PORT% 2> tunnel.log"
 
 powershell -NoProfile -Command "$u = $null; for ($i = 0; $i -lt 60 -and -not $u; $i++) { Start-Sleep 1; $t = Get-Content -Raw -ErrorAction SilentlyContinue 'tunnel.log'; if ($t -match 'Registered tunnel connection' -and $t -match 'https://(?!api\.)[a-z0-9-]+\.trycloudflare\.com') { $u = $Matches[0] } }; if ($u) { Set-Content -Path 'LINK-ATUAL.txt' -Value $u; Set-Clipboard -Value $u; Write-Host '  Link criado, aguardando ele ficar acessivel...'; $ok = $false; for ($j = 0; $j -lt 45 -and -not $ok; $j++) { Start-Sleep 3; try { Invoke-WebRequest -UseBasicParsing ($u + '/login') -TimeoutSec 5 | Out-Null; $ok = $true } catch {} }; if (-not $ok) { Write-Host '  O link ainda nao respondeu; se nao abrir, espere 1-2 minutos e aperte F5.' -ForegroundColor Yellow }; Write-Host ''; Write-Host '  ==================================================' -ForegroundColor Yellow; Write-Host '   LINK PARA A EQUIPE (ja copiado, e so colar):' -ForegroundColor Yellow; Write-Host ''; Write-Host ('   ' + $u) -ForegroundColor Green; Write-Host ''; Write-Host '  ==================================================' -ForegroundColor Yellow; Start-Process $u } else { $t = Get-Content -Raw -ErrorAction SilentlyContinue 'tunnel.log'; if ($t -match 'status 429') { Write-Host '  A Cloudflare recusou criar um link novo agora (muitos links criados em pouco tempo).' -ForegroundColor Red; Write-Host '  Espere uns 30 minutos, desligue (S + Enter) e abra o INICIAR de novo.' -ForegroundColor Red } else { Write-Host '  Nao foi possivel criar o link externo. Veja o arquivo tunnel.log' -ForegroundColor Red }; Write-Host '  Neste computador o sistema funciona em http://localhost:%PORT%' }"
@@ -126,6 +128,31 @@ powershell -NoProfile -Command "$u = $null; for ($i = 0; $i -lt 60 -and -not $u;
 echo.
 echo  O link tambem fica salvo no arquivo LINK-ATUAL.txt
 echo  ATENCAO: o link MUDA toda vez que o sistema for reiniciado.
+echo  Para ter um link que nunca muda, veja "Link fixo" no README.
+goto rodando
+
+:tunel_fixo
+set "TF_LINK="
+set "TF_TOKEN="
+for /f "usebackq tokens=1,2" %%a in (`powershell -NoProfile -Command "$t = Get-Content -Raw 'TUNEL-FIXO.txt'; $l = [regex]::Match($t, 'https://[A-Za-z0-9.-]+').Value; $k = [regex]::Match($t, 'eyJ[A-Za-z0-9+/_=-]{40,}').Value; if ($l -and $k) { $l + ' ' + $k }"`) do (
+    set "TF_LINK=%%a"
+    set "TF_TOKEN=%%b"
+)
+if not defined TF_TOKEN (
+    echo  O arquivo TUNEL-FIXO.txt esta incompleto. Rode o CONFIGURAR-LINK-FIXO.bat de novo.
+    echo  Usando um link temporario por enquanto...
+    start "TT Tunel - NAO FECHE" /min cmd /c "cloudflared tunnel --no-autoupdate --url http://127.0.0.1:%PORT% 2> tunnel.log"
+    goto rodando
+)
+echo  Conectando o link fixo %TF_LINK% ...
+REM O token vai por variavel de ambiente (nao aparece na lista de processos).
+set "TUNNEL_TOKEN=%TF_TOKEN%"
+start "TT Tunel - NAO FECHE" /min cmd /c "cloudflared tunnel --no-autoupdate run 2> tunnel.log"
+set "TUNNEL_TOKEN="
+set "TF_TOKEN="
+powershell -NoProfile -Command "$u = '%TF_LINK%'; $ok = $false; for ($i = 0; $i -lt 60 -and -not $ok; $i++) { Start-Sleep 1; $t = Get-Content -Raw -ErrorAction SilentlyContinue 'tunnel.log'; if ($t -match 'Registered tunnel connection') { $ok = $true } }; if (-not $ok) { $t = Get-Content -Raw -ErrorAction SilentlyContinue 'tunnel.log'; if ($t -match 'Unauthorized|invalid|token') { Write-Host '  O token do link fixo foi recusado. Rode o CONFIGURAR-LINK-FIXO.bat de novo.' -ForegroundColor Red } else { Write-Host '  Nao foi possivel conectar o link fixo (sem internet?). Veja o arquivo tunnel.log' -ForegroundColor Red }; Write-Host '  Neste computador o sistema funciona em http://localhost:%PORT%'; exit }; $web = $false; for ($j = 0; $j -lt 20 -and -not $web; $j++) { try { Invoke-WebRequest -UseBasicParsing ($u + '/login') -TimeoutSec 5 | Out-Null; $web = $true } catch { Start-Sleep 3 } }; if (-not $web) { Write-Host '  Tunel conectado, mas o link ainda nao respondeu. Confira no painel da Cloudflare se o endereco do servico e http://127.0.0.1:%PORT%' -ForegroundColor Yellow }; Set-Content -Path 'LINK-ATUAL.txt' -Value $u; Set-Clipboard -Value $u; Write-Host ''; Write-Host '  ==================================================' -ForegroundColor Yellow; Write-Host '   LINK DO SISTEMA (fixo, nao muda):' -ForegroundColor Yellow; Write-Host ''; Write-Host ('   ' + $u) -ForegroundColor Green; Write-Host ''; Write-Host '  ==================================================' -ForegroundColor Yellow; if ($web) { Start-Process $u }"
+
+:rodando
 echo.
 echo  Deixe esta janela aberta (pode minimizar).
 
