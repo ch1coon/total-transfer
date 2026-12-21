@@ -3,7 +3,7 @@
     'use strict';
 
     const MODULE_LABELS = {
-        dashboard: '1. Dashboard & Caixa',
+        dashboard: '1. Relatório',
         calculator: '2. Calculadora / Nova Ordem',
         orders: '3. Ordens de Pedido',
         romaneio: '4. Romaneio 2 Vias',
@@ -11,8 +11,8 @@
         clients: '6. CRM Clientes',
         products: '7. Catálogo de Produtos',
         tasks: '8. Tarefas & Setores',
-        whatsapp: '9. Central WhatsApp',
-        caixa: '10. Fluxo de Caixa'
+        caixa: '9. Fluxo de Caixa',
+        whatsapp: '10. Central WhatsApp'
     };
 
     function esc(s) {

@@ -170,7 +170,7 @@
                     <button onclick="switchTab('dashboard')" id="nav-dashboard" class="nav-item w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all">
                         <div class="flex items-center gap-3">
                             <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
-                            <span>1. Dashboard & Caixa</span>
+                            <span>1. Relatório</span>
                         </div>
                     </button>
 
@@ -230,19 +230,20 @@
                         <span id="badge-tasks-active" class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-bol-cyan text-white">0</span>
                     </button>
 
-                    <button onclick="switchTab('whatsapp')" id="nav-whatsapp" class="nav-item w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all">
-                        <div class="flex items-center gap-3">
-                            <i data-lucide="message-circle" class="w-4 h-4 text-emerald-400"></i>
-                            <span>9. Central WhatsApp</span>
-                        </div>
-                        <span id="badge-wa-logs" class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">0</span>
-                    </button>
                     <button onclick="switchTab('caixa')" id="nav-caixa" class="nav-item w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all">
                         <div class="flex items-center gap-3">
                             <i data-lucide="wallet" class="w-4 h-4 text-bol-gold"></i>
-                            <span>10. Fluxo de Caixa</span>
+                            <span>9. Fluxo de Caixa</span>
                         </div>
                         <span id="badge-caixa-pending" class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-bol-card text-amber-400 border border-bol-border" title="Lançamentos pendentes">0</span>
+                    </button>
+
+                    <button onclick="switchTab('whatsapp')" id="nav-whatsapp" class="nav-item w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all">
+                        <div class="flex items-center gap-3">
+                            <i data-lucide="message-circle" class="w-4 h-4 text-emerald-400"></i>
+                            <span>10. Central WhatsApp</span>
+                        </div>
+                        <span id="badge-wa-logs" class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">0</span>
                     </button>
                     <div id="tt-user-box" class="pt-3"></div>
                 </nav>
@@ -2193,7 +2194,7 @@
         // =========================================================================
         const TAB_META = {
             dashboard: {
-                title: '1. Dashboard Executivo & Caixa Diário',
+                title: '1. Relatório',
                 subtitle: 'Faturamento total, recebido/pendente, metragem na bobina 58cm, gráfico das 8 técnicas e ordens recentes'
             },
             calculator: {
@@ -2225,11 +2226,11 @@
                 subtitle: 'Fluxo em 4 etapas para todos os 6 setores da planta Pari com checklists e notificação'
             },
             caixa: {
-                title: '10. Fluxo de Caixa',
+                title: '9. Fluxo de Caixa',
                 subtitle: 'Entradas e saídas, pagos e pendentes, saldo atual, a receber/a pagar, gráficos por mês e categoria e exportação CSV'
             },
             whatsapp: {
-                title: '9. Central WhatsApp & Disparos',
+                title: '10. Central WhatsApp & Disparos',
                 subtitle: 'Gerador ao vivo com variáveis dinâmicas, 5 templates editáveis, contatos da equipe e histórico'
             }
         };

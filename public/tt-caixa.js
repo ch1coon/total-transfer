@@ -1,4 +1,4 @@
-// Total Transfer BOL — módulo 10: Fluxo de Caixa.
+// Total Transfer BOL — módulo 9: Fluxo de Caixa.
 // Lançamentos de entrada e saída (pagos ou pendentes), KPIs, gráficos,
 // filtros e exportação CSV. Os lançamentos ficam na coleção "cashflow"
 // do servidor (appState.cashflow) e sincronizam entre os usuários.

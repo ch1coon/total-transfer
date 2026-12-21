@@ -15,7 +15,7 @@ e o administrador define quais módulos cada pessoa acessa.
 | `public/index.html` | O sistema (cópia adaptada do HTML original — **edite este daqui em diante**) |
 | `public/tt-sync.js` | Sincronização com o servidor (substitui o localStorage) |
 | `public/tt-ui.js` | Usuário logado, permissões, gestão de usuários |
-| `public/tt-caixa.js` | Módulo 10 — Fluxo de Caixa (lançamentos de entrada/saída, KPIs, gráficos, CSV) |
+| `public/tt-caixa.js` | Módulo 9 — Fluxo de Caixa (lançamentos de entrada/saída, KPIs, gráficos, CSV) |
 | `public/login.html` | Tela de login |
 | `deploy/` | Scripts para Linux (systemd) e Windows |
 
@@ -259,7 +259,7 @@ Tudo em **Usuários** (menu lateral, só administradores), com duas abas:
 - Esqueceu a senha do admin? No servidor: `node server.js create-admin admin NovaSenha`
   (redefine a senha e garante que é administrador).
 
-## Fluxo de Caixa (módulo 10)
+## Fluxo de Caixa (módulo 9)
 
 - Lançamentos de **Entrada** ou **Saída**, **Pago** ou **Pendente**, com categoria, forma de pagamento,
   cliente/fornecedor e observação. Pendente com data já passada aparece como **Vencido**.
@@ -273,7 +273,7 @@ Tudo em **Usuários** (menu lateral, só administradores), com duas abas:
   - cada **romaneio avulso/balcão** vira entrada do valor pago (sinal) e entrada pendente do saldo.
   - Romaneio de pedido não entra de novo (o valor já está no pedido).
   - Para mudar um automático, mude o pedido/romaneio; no caixa, tocar no status de um pedido marca o pedido como pago/pendente.
-- Usuários que não são administradores só veem a aba se o módulo **10. Fluxo de Caixa** estiver
+- Usuários que não são administradores só veem a aba se o módulo **9. Fluxo de Caixa** estiver
   marcado no setor ou como extra.
 
 ### Limitações conhecidas
