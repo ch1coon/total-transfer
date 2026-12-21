@@ -109,6 +109,9 @@
         .only-touch { display: none; }
         @media (pointer: coarse) { .only-touch { display: inline-flex; } }
         @media print { .only-touch { display: none !important; } }
+        /* Botão de câmera do comprovante: celular/tablet (toque ou tela estreita) */
+        .cx-cam { display: none; }
+        @media (pointer: coarse), (max-width: 1023px) { .cx-cam { display: inline-flex; } }
     </style>
     <script src="/tt-sync.js"></script>
     <script src="/tt-ui.js"></script>

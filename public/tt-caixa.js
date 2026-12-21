@@ -731,7 +731,7 @@
                         <i data-lucide="paperclip" class="w-4 h-4 text-bol-cyan"></i> Anexar foto ou PDF
                         <input type="file" accept="image/*,application/pdf,.pdf" multiple class="hidden" onchange="cxAddProofFiles('${sc}', this)">
                     </label>
-                    <label class="only-touch items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-xl bg-bol-card border border-bol-border text-slate-200 hover:text-white cursor-pointer">
+                    <label class="cx-cam items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-xl bg-bol-card border border-bol-border text-slate-200 hover:text-white cursor-pointer">
                         <i data-lucide="camera" class="w-4 h-4 text-bol-gold"></i> Tirar foto
                         <input type="file" accept="image/*" capture="environment" class="hidden" onchange="cxAddProofFiles('${sc}', this)">
                     </label>
