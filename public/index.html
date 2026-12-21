@@ -98,6 +98,13 @@
                 box-shadow: none !important;
             }
         }
+        /* Zonas clicáveis do desenho da peça (Entrada de Aplicação) */
+        .tt-app-zone { cursor: pointer; }
+        .tt-app-zone rect { fill: rgba(37, 99, 235, 0.08); stroke: #3b82f6; stroke-width: 1.5; stroke-dasharray: 4 3; transition: all .15s; }
+        .tt-app-zone:hover rect { fill: rgba(245, 158, 11, 0.28); stroke: #d97706; stroke-dasharray: none; stroke-width: 2; }
+        .tt-app-zone.active rect { fill: rgba(249, 115, 22, 0.35); stroke: #ea580c; stroke-width: 2.5; stroke-dasharray: none; }
+        .tt-app-zone text { font-size: 9px; font-weight: 700; fill: #1e293b; pointer-events: none; text-anchor: middle; dominant-baseline: middle; }
+        .tt-app-zone.active text { fill: #9a3412; font-weight: 800; }
         /* Botões que só fazem sentido em celular/tablet (ex.: Tirar Foto) */
         .only-touch { display: none; }
         @media (pointer: coarse) { .only-touch { display: inline-flex; } }
@@ -106,6 +113,7 @@
     <script src="/tt-sync.js"></script>
     <script src="/tt-ui.js"></script>
     <script src="/tt-caixa.js"></script>
+    <script src="/tt-aplicacao.js"></script>
     <script src="/pwa.js"></script>
 </head>
 <body class="bg-bol-black text-bol-text font-sans antialiased selection:bg-bol-cyan selection:text-white">
@@ -569,7 +577,7 @@
                     <input type="checkbox" id="prod-has-application" class="mt-0.5 w-4 h-4 accent-sky-500 shrink-0">
                     <span>
                         <span class="block text-xs font-bold text-bol-cyan">🧵 Inclui aplicação nas peças do cliente</span>
-                        <span class="block text-[11px] text-bol-muted mt-0.5">Ao escolher este produto na Nova Ordem aparecem os campos de aplicação: quantidade de entrada de peças, orientações, tamanhos e observação com fotos.</span>
+                        <span class="block text-[11px] text-bol-muted mt-0.5">Ao escolher este produto na Nova Ordem o setor de Aplicação já vem marcado, com a Entrada de Aplicação (foto da peça, quantidade, valor, cor, tamanho e posição no desenho).</span>
                     </span>
                 </label>
 
@@ -1443,6 +1451,7 @@
                 autoCreateTask: true,
                 payStatus: 'Pendente',
                 application: null,
+                sectors: ['Impressão DTF & DTF UV'],
                 artName: '',
                 rollWidth: 58,
                 marginCm: 0.5,
@@ -1662,7 +1671,8 @@
                 `Arquivo Vinculado: ${fileName}\n` +
                 `Medidas: ${order.artWidth} x ${order.artHeight} cm (${order.perRow} pçs/linha)\n` +
                 `Quantidade: ${order.quantity} peças | Metragem: ${formatMeters(order.meters)}\n` +
-                `Setor: ${order.sector} | Responsável: ${order.operator}\n`;
+                `Setor: ${orderSectors(order).join(' + ')} | Responsável: ${order.operator}\n` +
+                (orderHasApplication(order) && order.application ? `Aplicação: ${applicationSummary(order.application)}\n` : '');
 
             const blob = new Blob([specText], { type: 'text/plain;charset=utf-8' });
             const url = URL.createObjectURL(blob);
@@ -1842,7 +1852,7 @@
                     orderId: o.id,
                     thumb: getOrderThumbnail(o),
                     title: `${o.productName || o.technique}`,
-                    subtitle: `Ordem ${o.id} • Medidas: ${o.artWidth}x${o.artHeight}cm • Bobina 58cm: ${formatMeters(o.meters)} • Arq: ${o.artFile || 'Não anexado'}${o.application && o.application.enabled ? ` • Aplicação: ${escAttr(applicationSummary(o.application))}` : ''}`,
+                    subtitle: `Ordem ${o.id} • Medidas: ${o.artWidth}x${o.artHeight}cm • Bobina 58cm: ${formatMeters(o.meters)} • Arq: ${o.artFile || 'Não anexado'}${orderHasApplication(o) && o.application ? ` • Aplicação: ${escAttr(applicationSummary(o.application))}` : ''}`,
                     quantityNumeric: qtyValue,
                     quantityDisplay: qtyDisplay,
                     unitPrice: Number(o.pricePerMeter || 0),
@@ -2733,11 +2743,13 @@
             ];
             const unitLabel = m.isUnitBilling ? 'un' : 'm';
             const hiddenRows = m.ok ? m.rows - calcShownRows(m) : 0;
+            const appValue = calcHasApplication() ? applicationTotal(c.application) : 0;
+            const orderTotal = m.totalValue + appValue;
 
             return `
                 <div class="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start animate-fade-in">
                     <!-- ==================== COLUNA ESQUERDA: FORMULÁRIO ==================== -->
-                    <div class="xl:col-span-5 space-y-4">
+                    <div class="xl:col-span-5 space-y-4 order-1">
 
                         <!-- 1. Identificação -->
                         <div class="bg-bol-surface border border-bol-border rounded-2xl p-4 sm:p-5 space-y-4">
@@ -2984,17 +2996,11 @@
                             </button>
 
                             <div class="${c.showOrderOpts ? '' : 'hidden'} px-4 sm:px-5 pb-4 pt-3 border-t border-bol-border space-y-3">
-                                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                     <div>
                                         <label class="block text-[11px] font-semibold text-bol-muted mb-1">Técnica</label>
                                         <select onchange="onChangeCalcTechnique(this.value)" class="${inputCls} !text-xs !py-2">
                                             ${TECHNIQUES.map(t => `<option value="${t.id}" ${c.technique === t.id ? 'selected' : ''}>${t.label}</option>`).join('')}
-                                        </select>
-                                    </div>
-                                    <div>
-                                        <label class="block text-[11px] font-semibold text-bol-muted mb-1">Setor</label>
-                                        <select onchange="onChangeCalcSector(this.value)" class="${inputCls} !text-xs !py-2">
-                                            ${SECTORS_CONFIG.map(s => `<option value="${s.id}" ${c.sector === s.id ? 'selected' : ''}>${s.id}</option>`).join('')}
                                         </select>
                                     </div>
                                     <div>
@@ -3011,17 +3017,17 @@
                                     </label>
                                     <label class="inline-flex items-center gap-2 cursor-pointer font-bold text-bol-cyan">
                                         <input type="checkbox" ${c.autoCreateTask ? 'checked' : ''} onchange="updateCalcState('autoCreateTask', this.checked)" class="rounded border-bol-border bg-bol-black text-bol-cyan focus:ring-0">
-                                        <span>Criar tarefa no setor</span>
+                                        <span>Criar tarefa em cada setor marcado</span>
                                     </label>
                                 </div>
                             </div>
                         </div>
 
-                        ${renderCalcApplicationBlock()}
+                        ${renderCalcSectorsBlock()}
                     </div>
 
                     <!-- ==================== COLUNA DIREITA: RESULTADO & PRÉVIA ==================== -->
-                    <div class="xl:col-span-7 space-y-4">
+                    <div class="xl:col-span-7 space-y-4 order-3 xl:order-2">
                         ${m.exceedsWidth ? `
                             <div class="bg-rose-500/15 border border-rose-500/40 text-rose-300 rounded-2xl p-4 text-sm font-semibold flex items-center gap-2.5">
                                 <i data-lucide="alert-triangle" class="w-5 h-5 shrink-0"></i>
@@ -3035,10 +3041,10 @@
                                     <span class="text-[11px] font-bold uppercase tracking-wide">Valor Total do Pedido</span>
                                     <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/15 text-white whitespace-nowrap">${formatCurrency(m.finalPricePerMeter)}/${unitLabel}</span>
                                 </div>
-                                <p class="text-3xl sm:text-4xl font-black tracking-tight mt-1">${formatCurrency(m.totalValue)}</p>
+                                <p class="text-3xl sm:text-4xl font-black tracking-tight mt-1">${formatCurrency(orderTotal)}</p>
                                 <p class="text-[11px] text-emerald-100 mt-1">${!m.ok ? 'Preencha as medidas'
                                     : m.isUnitBilling ? `${m.qty} un × ${formatCurrency(m.finalPricePerMeter)}`
-                                    : `${fmtCalcNum(m.meters, 2)} m × ${formatCurrency(m.finalPricePerMeter)}/m${c.useCustomPrice ? ' (especial)' : m.useTiered ? ' (tabela)' : ''}`}</p>
+                                    : `${fmtCalcNum(m.meters, 2)} m × ${formatCurrency(m.finalPricePerMeter)}/m${c.useCustomPrice ? ' (especial)' : m.useTiered ? ' (tabela)' : ''}`}${m.ok && appValue > 0 ? ` + aplicação ${formatCurrency(appValue)}` : ''}</p>
                             </div>
 
                             <div class="bg-bol-surface border border-bol-border rounded-2xl p-4 flex flex-col justify-between">
@@ -3133,6 +3139,8 @@
                             </div>
                         </div>
                     </div>
+
+                    ${calcHasApplication() ? `<div class="xl:col-span-12 order-2 xl:order-3">${renderCalcApplicationBlock()}</div>` : ''}
                 </div>
             `;
         }
@@ -3330,6 +3338,7 @@
                 quantity: 10,
                 useCustomPrice: false,
                 payStatus: 'Pendente',
+                sectors: [appState.calc.sector],
                 application: null
             });
             renderCurrentView();
@@ -3466,133 +3475,9 @@
         }
 
 
-        // =========================================================================
-        // APLICAÇÃO NAS PEÇAS DO CLIENTE (entrada de peças, orientações, fotos)
-        // Fica em appState.calc.application (Nova Ordem) e em order.application.
-        // Digitar só grava o valor (não redesenha nada); a tela só é atualizada
-        // ao adicionar/remover orientações, tamanhos ou imagens.
-        // =========================================================================
-        const APPLICATION_POSITIONS = ['Frente (centro)', 'Peito esquerdo', 'Peito direito', 'Costas', 'Nuca', 'Manga esquerda', 'Manga direita', 'Barra', 'Bolso', 'Perna', 'Boné (frente)'];
-
+        // Aplicação nas peças e setores do pedido: ver /tt-aplicacao.js
         function escAttr(v) {
             return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-        }
-
-        function newApplicationSize() { return { label: '', w: '', h: '' }; }
-        function newApplicationPlacement() { return { position: '', sizeMode: 'single', sizes: [newApplicationSize()] }; }
-        function newApplication() { return { enabled: true, piecesIn: '', placements: [newApplicationPlacement()], notes: '', images: [] }; }
-
-        // A aplicação vem do produto (cadastro: "Inclui aplicação nas peças").
-        function productHasApplication(productId) {
-            const prod = productId && appState.products.find(p => p.id === productId);
-            return !!(prod && prod.hasApplication);
-        }
-
-        function orderHasApplication(order) {
-            return !!(order && ((order.application && order.application.enabled) || productHasApplication(order.productId)));
-        }
-
-        function getApplication(scope, create = true) {
-            if (scope === 'calc') {
-                if (!appState.calc.application && create) appState.calc.application = newApplication();
-                return appState.calc.application;
-            }
-            const order = appState.orders.find(o => o.id === scope);
-            if (!order) return null;
-            if (!order.application && create) order.application = newApplication();
-            return order.application;
-        }
-
-        function applicationSizeText(z) {
-            const dims = z.w || z.h ? `${z.w || '?'}x${z.h || '?'}cm` : '';
-            return [z.label, dims].filter(Boolean).join(' ');
-        }
-
-        function applicationSummary(app) {
-            if (!app) return '';
-            const parts = [];
-            if (app.piecesIn) parts.push(`${app.piecesIn} pçs recebidas`);
-            (app.placements || []).forEach(p => {
-                const sizes = (p.sizes || []).map(applicationSizeText).filter(Boolean);
-                const where = p.position || 'Local não informado';
-                parts.push(sizes.length ? `${where} (${sizes.join(', ')})` : where);
-            });
-            return parts.join(' • ');
-        }
-
-        let applicationSaveTimer = null;
-        function persistApplication(scope, now = false) {
-            if (scope === 'calc') return;
-            clearTimeout(applicationSaveTimer);
-            if (now) saveOrdersToStorage();
-            else applicationSaveTimer = setTimeout(saveOrdersToStorage, 600);
-        }
-
-        function rerenderApplication(scope) {
-            if (scope === 'calc') return renderCurrentView();
-            openOrderManageModal(scope);
-            renderCurrentView();
-        }
-
-        // Digitação: grava o valor e pronto (nada é redesenhado).
-        function appSet(scope, path, el) {
-            const app = getApplication(scope);
-            if (!app) return;
-            let value = el.value;
-            if (el.dataset.num) {
-                const clean = cleanNumericText(value, el.dataset.num);
-                if (clean !== value) {
-                    const pos = Math.max(0, (el.selectionStart ?? clean.length) - (value.length - clean.length));
-                    el.value = clean;
-                    el.setSelectionRange(pos, pos);
-                }
-                value = clean;
-            }
-            const keys = path.split('.');
-            let obj = app;
-            for (const k of keys.slice(0, -1)) obj = obj[k];
-            obj[keys[keys.length - 1]] = value;
-            persistApplication(scope);
-        }
-
-        function appAction(scope, action, a, b) {
-            const app = getApplication(scope);
-            if (!app) return;
-            switch (action) {
-                case 'addPlacement': app.placements.push(newApplicationPlacement()); break;
-                case 'removePlacement': app.placements.splice(a, 1); if (!app.placements.length) app.placements.push(newApplicationPlacement()); break;
-                case 'sizeMode': {
-                    const p = app.placements[a];
-                    p.sizeMode = b;
-                    if (b === 'single') p.sizes = [p.sizes[0] || newApplicationSize()];
-                    else if (p.sizes.length < 2) p.sizes.push(newApplicationSize());
-                    break;
-                }
-                case 'addSize': app.placements[a].sizes.push(newApplicationSize()); break;
-                case 'removeSize': {
-                    const p = app.placements[a];
-                    p.sizes.splice(b, 1);
-                    if (!p.sizes.length) p.sizes.push(newApplicationSize());
-                    break;
-                }
-                case 'removeImage': app.images.splice(a, 1); break;
-            }
-            persistApplication(scope, true);
-            rerenderApplication(scope);
-        }
-
-        async function appAddImages(scope, event) {
-            const files = [...(event.target.files || [])].filter(f => f.type.startsWith('image/'));
-            event.target.value = '';
-            const app = getApplication(scope);
-            if (!app || !files.length) return;
-            let added = 0;
-            for (const f of files) {
-                try { app.images.push(await shrinkPhoto(f)); added++; } catch { /* imagem ilegível */ }
-            }
-            persistApplication(scope, true);
-            rerenderApplication(scope);
-            showToast(added === 1 ? 'Imagem adicionada na observação!' : `${added} imagens adicionadas na observação!`, added ? 'success' : 'warning');
         }
 
         function openImageViewer(src) {
@@ -3601,109 +3486,6 @@
             el.innerHTML = `<img src="${escAttr(src)}" class="max-w-full max-h-full rounded-xl shadow-2xl" alt="Imagem da observação">`;
             el.onclick = () => el.remove();
             document.body.appendChild(el);
-        }
-
-        function renderApplicationEditor(scope, app) {
-            const inputCls = 'w-full bg-bol-black border border-bol-border rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-bol-cyan';
-            const numCls = 'w-full bg-bol-black border border-bol-border rounded-lg px-2 py-2 text-sm font-bold text-white text-center focus:outline-none focus:border-bol-cyan';
-            const smallBtn = 'px-2.5 py-1 rounded-lg text-[11px] font-bold border transition';
-            const S = `'${scope}'`;
-
-            const sizeRow = (i, j, z, multiple, canRemove) => `
-                <div class="flex items-center gap-2">
-                    ${multiple ? `<input type="text" value="${escAttr(z.label)}" oninput="appSet(${S}, 'placements.${i}.sizes.${j}.label', this)" placeholder="Ex.: P/M" class="${inputCls} !w-24 shrink-0">` : ''}
-                    <input type="text" inputmode="decimal" data-num="dec" autocomplete="off" value="${escAttr(z.w)}" oninput="appSet(${S}, 'placements.${i}.sizes.${j}.w', this)" placeholder="Larg." class="${numCls}">
-                    <span class="text-bol-muted text-xs">x</span>
-                    <input type="text" inputmode="decimal" data-num="dec" autocomplete="off" value="${escAttr(z.h)}" oninput="appSet(${S}, 'placements.${i}.sizes.${j}.h', this)" placeholder="Alt." class="${numCls}">
-                    <span class="text-bol-muted text-xs shrink-0">cm</span>
-                    ${canRemove ? `<button type="button" onclick="appAction(${S}, 'removeSize', ${i}, ${j})" title="Remover tamanho" class="p-1.5 rounded-lg text-rose-300 hover:bg-rose-500/15 shrink-0"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>` : ''}
-                </div>`;
-
-            const placements = app.placements.map((p, i) => {
-                const multiple = p.sizeMode === 'multiple';
-                return `
-                <div class="bg-bol-black/60 border border-bol-border rounded-xl p-3 space-y-2.5">
-                    <div class="flex items-center justify-between gap-2">
-                        <span class="text-[11px] font-extrabold text-bol-cyan uppercase tracking-wide">Orientação ${i + 1}</span>
-                        ${app.placements.length > 1 ? `<button type="button" onclick="appAction(${S}, 'removePlacement', ${i})" class="text-[11px] text-rose-400 hover:underline">Remover</button>` : ''}
-                    </div>
-                    <input type="text" list="tt-app-positions" value="${escAttr(p.position)}" oninput="appSet(${S}, 'placements.${i}.position', this)"
-                        placeholder="Local / como aplicar (ex.: Peito esquerdo, 5cm abaixo da gola)" class="${inputCls}">
-                    <div class="flex flex-wrap gap-1.5">
-                        <button type="button" onclick="appAction(${S}, 'sizeMode', ${i}, 'single')" class="${smallBtn} ${!multiple ? 'bg-bol-cyan/20 border-bol-cyan/50 text-bol-cyan' : 'bg-bol-card border-bol-border text-bol-muted hover:text-white'}">Tamanho único</button>
-                        <button type="button" onclick="appAction(${S}, 'sizeMode', ${i}, 'multiple')" class="${smallBtn} ${multiple ? 'bg-bol-cyan/20 border-bol-cyan/50 text-bol-cyan' : 'bg-bol-card border-bol-border text-bol-muted hover:text-white'}">Vários tamanhos</button>
-                    </div>
-                    <div class="space-y-2">
-                        ${p.sizes.map((z, j) => sizeRow(i, j, z, multiple, multiple && p.sizes.length > 1)).join('')}
-                    </div>
-                    ${multiple ? `<button type="button" onclick="appAction(${S}, 'addSize', ${i})" class="text-[11px] font-bold text-bol-cyan hover:underline">+ Adicionar tamanho</button>` : ''}
-                </div>`;
-            }).join('');
-
-            const images = app.images.map((src, k) => `
-                <div class="relative w-20 h-20 shrink-0">
-                    <img src="${escAttr(src)}" onclick="openImageViewer(this.src)" alt="Observação ${k + 1}" class="w-20 h-20 object-cover rounded-lg border border-bol-border cursor-zoom-in">
-                    <button type="button" onclick="appAction(${S}, 'removeImage', ${k})" title="Remover imagem" class="absolute -top-1.5 -right-1.5 w-6 h-6 rounded-full bg-rose-600 text-white text-xs font-bold flex items-center justify-center shadow">×</button>
-                </div>`).join('');
-
-            return `
-                <div class="space-y-4">
-                    <div class="max-w-xs">
-                        <label class="block text-xs font-semibold text-bol-gold mb-1">Quantidade de entrada de peças</label>
-                        <input type="text" inputmode="numeric" data-num="int" autocomplete="off" value="${escAttr(app.piecesIn)}" oninput="appSet(${S}, 'piecesIn', this)"
-                            placeholder="Ex.: 50" class="${inputCls} font-bold">
-                        <p class="text-[10px] text-bol-muted mt-1">Peças que o cliente deixou para aplicar.</p>
-                    </div>
-
-                    <div class="space-y-2">
-                        <p class="text-xs font-semibold text-bol-muted">Orientações de aplicação</p>
-                        ${placements}
-                        <button type="button" onclick="appAction(${S}, 'addPlacement')" class="w-full py-2 rounded-xl border border-dashed border-bol-cyan/50 text-bol-cyan text-xs font-bold hover:bg-bol-cyan/10 transition">+ Adicionar outra orientação</button>
-                    </div>
-
-                    <div class="space-y-2">
-                        <label class="block text-xs font-semibold text-bol-muted">Observação</label>
-                        <textarea rows="3" oninput="appSet(${S}, 'notes', this)" placeholder="Detalhes da aplicação, cuidados com o tecido, etc."
-                            class="${inputCls}">${escAttr(app.notes)}</textarea>
-                        ${images ? `<div class="flex flex-wrap gap-3 pt-1">${images}</div>` : ''}
-                        <div class="flex flex-wrap gap-2">
-                            <label class="only-touch items-center gap-1.5 px-3 py-1.5 rounded-lg bg-bol-gold/15 hover:bg-bol-gold/25 border border-bol-gold/40 text-xs font-bold text-bol-gold cursor-pointer transition">
-                                <i data-lucide="camera" class="w-3.5 h-3.5"></i>
-                                <span>Tirar Foto</span>
-                                <input type="file" accept="image/*" capture="environment" onchange="appAddImages(${S}, event)" class="hidden">
-                            </label>
-                            <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-bol-card hover:bg-bol-hover border border-bol-border text-xs font-bold text-white cursor-pointer transition">
-                                <i data-lucide="image-plus" class="w-3.5 h-3.5 text-bol-gold"></i>
-                                <span>Adicionar Imagem</span>
-                                <input type="file" accept="image/*" multiple onchange="appAddImages(${S}, event)" class="hidden">
-                            </label>
-                        </div>
-                    </div>
-                    <datalist id="tt-app-positions">${APPLICATION_POSITIONS.map(x => `<option value="${x}"></option>`).join('')}</datalist>
-                </div>`;
-        }
-
-        function renderCalcApplicationBlock() {
-            if (!productHasApplication(appState.calc.selectedProductId)) return '';
-            const app = getApplication('calc');
-            return `
-                <div class="bg-bol-surface border border-bol-cyan/40 rounded-2xl p-5 space-y-4">
-                    <h3 class="text-sm font-bold text-white flex items-center gap-2">
-                        <i data-lucide="shirt" class="w-5 h-5 text-bol-cyan"></i>
-                        4. Aplicação nas Peças
-                    </h3>
-                    ${renderApplicationEditor('calc', app)}
-                </div>`;
-        }
-
-        function renderOrderApplicationSection(order) {
-            if (!orderHasApplication(order)) return '';
-            const app = order.application || newApplication();
-            return `
-                <div class="bg-bol-black border border-bol-border rounded-xl p-4 space-y-3">
-                    <span class="text-xs font-bold text-white flex items-center gap-1.5"><i data-lucide="shirt" class="w-4 h-4 text-bol-cyan"></i>Aplicação nas Peças</span>
-                    ${renderApplicationEditor(order.id, app)}
-                </div>`;
         }
 
         function clearCalcArtPreview() {
@@ -3747,8 +3529,8 @@
                 }
 
                 const techObj = TECHNIQUES.find(t => t.id === appState.calc.technique) || TECHNIQUES[0];
-                appState.calc.sector = techObj.defaultSector;
-                appState.calc.operator = getDefaultOperatorForSector(appState.calc.sector);
+                setCalcMainSector(techObj.defaultSector);
+                if (matchingProd && matchingProd.hasApplication) addCalcSector(APP_SECTOR);
 
                 if (client.priceRule === 'fixed') {
                     appState.calc.useCustomPrice = true;
@@ -3763,14 +3545,12 @@
         function onChangeCalcTechnique(techId) {
             appState.calc.technique = techId;
             const techObj = TECHNIQUES.find(t => t.id === techId) || TECHNIQUES[0];
-            appState.calc.sector = techObj.defaultSector;
-            appState.calc.operator = getDefaultOperatorForSector(appState.calc.sector);
+            setCalcMainSector(techObj.defaultSector);
             renderCurrentView();
         }
 
         function onChangeCalcSector(sectorId) {
-            appState.calc.sector = sectorId;
-            appState.calc.operator = getDefaultOperatorForSector(sectorId);
+            setCalcMainSector(sectorId);
             renderCurrentView();
         }
 
@@ -3865,14 +3645,17 @@
                 rows: m.rows,
                 meters: m.meters,
                 pricePerMeter: m.finalPricePerMeter,
-                totalValue: m.totalValue,
+                printValue: m.totalValue,
+                applicationValue: calcHasApplication() ? applicationTotal(appState.calc.application) : 0,
+                totalValue: Number((m.totalValue + (calcHasApplication() ? applicationTotal(appState.calc.application) : 0)).toFixed(2)),
                 status: 'Na Fila',
                 payStatus: appState.calc.payStatus,
                 paidAt: appState.calc.payStatus === 'Pago' ? new Date().toLocaleDateString('sv-SE') : '',
-                sector: appState.calc.sector,
+                sector: calcSectors()[0],
+                sectors: [...calcSectors()],
                 operator: appState.calc.operator,
                 createdAt: dateStr,
-                application: productHasApplication(appState.calc.selectedProductId)
+                application: calcHasApplication()
                     ? { ...JSON.parse(JSON.stringify(getApplication('calc'))), enabled: true }
                     : null
             };
@@ -3889,7 +3672,9 @@
             if (!calcReadyOrWarn()) return;
             const newOrder = buildDraftOrderFromCalculator();
             newOrder.id = await TTSync.reserveId('BOL', 2051);
-            const autoTaskId = appState.calc.autoCreateTask ? await TTSync.reserveId('TSK', 101) : null;
+            const taskSectors = appState.calc.autoCreateTask ? orderSectors(newOrder) : [];
+            const taskIds = [];
+            for (const _ of taskSectors) taskIds.push(await TTSync.reserveId('TSK', 101));
             appState.orders.unshift(newOrder);
             saveOrdersToStorage();
 
@@ -3902,35 +3687,44 @@
                 }
             }
 
-            if (appState.calc.autoCreateTask) {
+            // Uma tarefa para cada setor marcado no pedido.
+            taskSectors.forEach((sector, i) => {
+                const isApp = sector === APP_SECTOR && newOrder.application;
+                const app = newOrder.application;
                 const autoTask = {
-                    id: autoTaskId,
+                    id: taskIds[i],
                     orderId: newOrder.id,
                     clientName: newOrder.clientName,
-                    title: `${newOrder.artName ? newOrder.artName + ' — ' : ''}${newOrder.productName} (${newOrder.quantity} pçs • ${formatMeters(newOrder.meters)})`,
-                    sector: newOrder.sector,
-                    assignee: newOrder.operator,
+                    title: isApp
+                        ? `Aplicação — ${app.position || 'posição a definir'} (${app.quantity || newOrder.quantity} pçs)`
+                        : `${newOrder.artName ? newOrder.artName + ' — ' : ''}${newOrder.productName} (${newOrder.quantity} pçs • ${formatMeters(newOrder.meters)})`,
+                    sector,
+                    assignee: i === 0 ? newOrder.operator : getDefaultOperatorForSector(sector),
                     stage: 'Triagem & Arte',
                     priority: 'Normal',
                     deadline: 'Hoje • Fila Produção',
                     meters: newOrder.meters,
-                    checklist: [
+                    checklist: isApp ? [
+                        { text: `Conferir peças recebidas (${app.quantity || '?'} pçs${app.color ? ' • ' + app.color : ''}${app.size ? ' • ' + app.size : ''})`, done: false },
+                        { text: `Aplicar: ${applicationSummary(app)}`, done: false },
+                        ...(app.notes ? [{ text: `Obs.: ${app.notes}`, done: false }] : []),
+                        { text: 'Conferência e liberação para expedição', done: false }
+                    ] : [
                         { text: `Conferir arquivo ${newOrder.artFile || 'da arte'} (${newOrder.artWidth}x${newOrder.artHeight}cm)`, done: false },
-                        { text: `Executar produção no setor ${newOrder.sector}`, done: false },
-                        ...(newOrder.application ? [{ text: `Aplicação nas peças: ${applicationSummary(newOrder.application)}`, done: false }] : []),
+                        { text: `Executar produção no setor ${sector}`, done: false },
                         { text: 'Acabamento, conferência e liberação para expedição', done: false }
                     ]
                 };
                 appState.tasks.unshift(autoTask);
-                saveTasksToStorage();
-            }
+            });
+            if (taskSectors.length) saveTasksToStorage();
 
             appState.calc.artName = '';
             appState.calc.artFile = '';
             appState.calc.artFileData = '';
             appState.calc.artPreview = '';
             appState.calc.application = null;
-            showToast(`Ordem ${newOrder.id} salva${appState.calc.autoCreateTask ? ' + Tarefa criada no setor!' : '!'}`, 'success');
+            showToast(`Ordem ${newOrder.id} salva${taskSectors.length ? ` + ${taskSectors.length > 1 ? taskSectors.length + ' tarefas criadas nos setores' : 'tarefa criada no setor'}!` : '!'}`, 'success');
             switchTab('orders');
         }
 
@@ -3962,7 +3756,7 @@
                     o.technique.toLowerCase().includes(q) ||
                     (o.artFile && o.artFile.toLowerCase().includes(q));
                 const matchSt = appState.orderStatusFilter === 'Todos' || o.status === appState.orderStatusFilter;
-                const matchSec = appState.orderSectorFilter === 'Todos' || o.sector === appState.orderSectorFilter;
+                const matchSec = appState.orderSectorFilter === 'Todos' || orderSectors(o).includes(appState.orderSectorFilter) || (appState.orderSectorFilter === APP_SECTOR && orderHasApplication(o));
                 const matchPay = appState.orderPayFilter === 'Todos' || o.payStatus === appState.orderPayFilter;
                 return matchText && matchSt && matchSec && matchPay;
             });
@@ -4074,7 +3868,7 @@
                     <td class="py-3.5 px-4 whitespace-nowrap">
                         <div class="font-extrabold text-bol-gold font-mono">${order.id}</div>
                         <div class="text-[10px] text-bol-muted">${order.createdAt}</div>
-                        ${order.application && order.application.enabled ? `<div class="text-[10px] font-bold text-bol-cyan mt-0.5">🧵 Aplicação${order.application.piecesIn ? ` • ${escAttr(order.application.piecesIn)} pçs` : ''}</div>` : ''}
+                        ${orderHasApplication(order) && order.application ? `<div class="text-[10px] font-bold text-orange-300 mt-0.5">🧵 Aplicação • ${escAttr(normalizeApplication(order.application).status || 'Aguardando')}${order.application.quantity ? ` • ${escAttr(order.application.quantity)} pçs` : ''}</div>` : ''}
                     </td>
 
                     <td class="py-3.5 px-4">
@@ -4100,7 +3894,7 @@
                                 style="background-color: ${techObj.color}33; border: 1px solid ${techObj.color}66;">
                                 ${order.technique}
                             </span>
-                            <span class="text-[10px] text-bol-muted">${order.sector} (${order.operator})</span>
+                            <span class="text-[10px] text-bol-muted">${orderSectors(order).map(shortSectorName).join(' + ')} (${order.operator})</span>
                         </div>
                         <div class="mt-1.5 flex items-center gap-1.5">
                             <span class="text-[11px] text-slate-200 font-mono truncate max-w-[165px]" title="${order.artFile || 'Sem arquivo'}">
@@ -4252,7 +4046,7 @@
                         </div>
                         <div class="flex justify-between border-b border-bol-border/60 pb-1.5">
                             <span class="text-bol-muted">Valor Total:</span>
-                            <strong class="text-emerald-400 text-sm">${formatCurrency(order.totalValue)} (${order.payStatus})</strong>
+                            <strong class="text-emerald-400 text-sm text-right">${formatCurrency(order.totalValue)} (${order.payStatus})${orderHasApplication(order) && order.applicationValue ? `<span class="block text-[10px] font-semibold text-bol-muted">impressão ${formatCurrency(order.printValue)} + aplicação ${formatCurrency(order.applicationValue)}</span>` : ''}</strong>
                         </div>
                         <div class="flex items-center justify-between pt-1">
                             <div>
@@ -4268,16 +4062,11 @@
                     </div>
                 </div>
 
+                ${renderOrderSectorsField(order)}
+
                 ${renderOrderApplicationSection(order)}
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                        <label class="block text-xs font-semibold text-bol-muted mb-1">Setor Fabril</label>
-                        <select onchange="updateOrderFieldModal('${order.id}', 'sector', this.value)"
-                            class="w-full bg-bol-black border border-bol-border rounded-xl px-3 py-2 text-xs text-white">
-                            ${SECTORS_CONFIG.map(s => `<option value="${s.id}" ${order.sector === s.id ? 'selected' : ''}>${s.id}</option>`).join('')}
-                        </select>
-                    </div>
                     <div>
                         <label class="block text-xs font-semibold text-bol-muted mb-1">Responsável / Vendedor</label>
                         <select onchange="updateOrderFieldModal('${order.id}', 'operator', this.value)"
@@ -4931,7 +4720,7 @@
             }).filter(t => t.count > 0 || !isDateScope);
 
             const sectorBreakdown = SECTORS_CONFIG.map(sec => {
-                const secOrders = orders.filter(o => o.sector === sec.id);
+                const secOrders = orders.filter(o => orderSectors(o).includes(sec.id));
                 const secTasks = appState.tasks.filter(t => t.sector === sec.id);
                 const openTasks = secTasks.filter(t => t.stage !== 'Concluído / Liberado').length;
                 const doneTasks = secTasks.filter(t => t.stage === 'Concluído / Liberado').length;
@@ -5920,8 +5709,8 @@
             appState.calc.artHeight = prod.heightCm < 100 ? prod.heightCm : 10;
 
             const techObj = TECHNIQUES.find(t => t.id === prod.technique) || TECHNIQUES[0];
-            appState.calc.sector = techObj.defaultSector;
-            appState.calc.operator = getDefaultOperatorForSector(appState.calc.sector);
+            setCalcMainSector(techObj.defaultSector);
+            if (prod.hasApplication) addCalcSector(APP_SECTOR);
 
             const selectedClient = appState.clients.find(c => c.id === appState.calc.selectedClientId);
             if (!selectedClient || selectedClient.priceRule !== 'fixed') {

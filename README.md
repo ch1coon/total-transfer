@@ -15,6 +15,7 @@ e o administrador define quais módulos cada pessoa acessa.
 | `public/index.html` | O sistema (cópia adaptada do HTML original — **edite este daqui em diante**) |
 | `public/tt-sync.js` | Sincronização com o servidor (substitui o localStorage) |
 | `public/tt-ui.js` | Usuário logado, permissões, gestão de usuários |
+| `public/tt-aplicacao.js` | Setores do pedido (checkbox) e Entrada de Aplicação nas peças |
 | `public/tt-caixa.js` | Módulo 9 — Fluxo de Caixa (lançamentos de entrada/saída, KPIs, gráficos, CSV) |
 | `public/login.html` | Tela de login |
 | `deploy/` | Scripts para Linux (systemd) e Windows |
@@ -269,6 +270,14 @@ Tudo em **Usuários** (menu lateral, só administradores), com duas abas:
   (com a foto da arte em cada posição). Cobrança mínima de 0,5 m.
 - Bobina, margem, espaços e auto-rotação ficam salvos no aparelho (painel "Bobina, Produto & Preços").
 - Ações: salvar a ordem de pedido, enviar pelo WhatsApp, copiar e **imprimir/PDF A4**.
+- **Setores do pedido** (checkbox): o pedido pode passar por vários setores; o primeiro é o
+  principal. Com "Criar tarefa" ligado, cada setor marcado ganha sua tarefa.
+- Marcando **Aplicação & Injeção Silicone** aparece a **Entrada de Aplicação** (`public/tt-aplicacao.js`):
+  foto da peça, status (Aguardando / Em Aplicação / Concluído), quantidade × valor unitário,
+  cor, tamanho e a posição marcada no desenho da peça (camiseta, calça/bermuda, boné/manga) com
+  medida de referência e observações. O valor da aplicação **soma no total do pedido**.
+  Produto com "Inclui aplicação" já marca esse setor. Também dá para marcar/desmarcar setores e
+  editar a aplicação na ficha da ordem (módulo 3).
 
 ## Fluxo de Caixa (módulo 9)
 
