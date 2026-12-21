@@ -37,10 +37,11 @@ const COLLECTIONS = {
     tasks: 'id',
     romaneios: 'archiveCode',
     wa_templates: 'id',
-    wa_history: 'id'
+    wa_history: 'id',
+    cashflow: 'id'
 };
 
-const MODULES = ['dashboard', 'calculator', 'orders', 'romaneio', 'daily_report', 'clients', 'products', 'tasks', 'whatsapp'];
+const MODULES = ['dashboard', 'calculator', 'orders', 'romaneio', 'daily_report', 'clients', 'products', 'tasks', 'whatsapp', 'caixa'];
 
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 

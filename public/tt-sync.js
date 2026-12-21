@@ -12,7 +12,8 @@
         tasks: { prop: 'tasks', key: 'id' },
         romaneios: { prop: 'romaneioArchive', key: 'archiveCode' },
         wa_templates: { prop: 'waTemplates', key: 'id' },
-        wa_history: { prop: 'waLogs', key: 'id' }
+        wa_history: { prop: 'waLogs', key: 'id' },
+        cashflow: { prop: 'cashflow', key: 'id' }
     };
 
     const POLL_VISIBLE_MS = 4000;

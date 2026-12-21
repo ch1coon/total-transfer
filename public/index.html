@@ -105,6 +105,7 @@
     </style>
     <script src="/tt-sync.js"></script>
     <script src="/tt-ui.js"></script>
+    <script src="/tt-caixa.js"></script>
     <script src="/pwa.js"></script>
 </head>
 <body class="bg-bol-black text-bol-text font-sans antialiased selection:bg-bol-cyan selection:text-white">
@@ -235,6 +236,13 @@
                             <span>9. Central WhatsApp</span>
                         </div>
                         <span id="badge-wa-logs" class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">0</span>
+                    </button>
+                    <button onclick="switchTab('caixa')" id="nav-caixa" class="nav-item w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all">
+                        <div class="flex items-center gap-3">
+                            <i data-lucide="wallet" class="w-4 h-4 text-bol-gold"></i>
+                            <span>10. Fluxo de Caixa</span>
+                        </div>
+                        <span id="badge-caixa-pending" class="px-2 py-0.5 text-[11px] font-bold rounded-full bg-bol-card text-amber-400 border border-bol-border" title="Lançamentos pendentes">0</span>
                     </button>
                     <div id="tt-user-box" class="pt-3"></div>
                 </nav>
@@ -1335,6 +1343,7 @@
             waTemplates: [],
             waLogs: [],
             romaneioArchive: [],
+            cashflow: [],
             // Filtros Dashboard
             dashSearch: '',
             dashStatusFilter: 'Todos',
@@ -1446,7 +1455,8 @@
                 tasks: DEFAULT_TASKS,
                 wa_templates: DEFAULT_WA_TEMPLATES,
                 wa_history: [],
-                romaneios: []
+                romaneios: [],
+                cashflow: []
             };
         }
 
@@ -1478,6 +1488,8 @@
             if (taskBadge) taskBadge.textContent = appState.tasks.filter(t => t.stage !== 'Concluído / Liberado').length;
             if (waBadge) waBadge.textContent = appState.waLogs.length;
             if (romaneioBadge) romaneioBadge.textContent = appState.romaneioArchive.length;
+            const caixaBadge = document.getElementById('badge-caixa-pending');
+            if (caixaBadge) caixaBadge.textContent = (appState.cashflow || []).filter(t => t.status === 'Pendente').length;
         }
 
         // O lucide recria TODO elemento com data-lucide, inclusive os <svg> já
@@ -1505,7 +1517,8 @@
                 tasks: appState.tasks,
                 waTemplates: appState.waTemplates,
                 waLogs: appState.waLogs,
-                romaneioArchive: appState.romaneioArchive
+                romaneioArchive: appState.romaneioArchive,
+                cashflow: appState.cashflow
             };
             const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
             const url = URL.createObjectURL(blob);
@@ -1561,7 +1574,8 @@
                     tasks: Array.isArray(parsed.tasks) ? parsed.tasks : undefined,
                     wa_templates: Array.isArray(parsed.waTemplates) ? parsed.waTemplates : undefined,
                     wa_history: Array.isArray(parsed.waLogs) ? parsed.waLogs : undefined,
-                    romaneios: Array.isArray(parsed.romaneioArchive) ? parsed.romaneioArchive : undefined
+                    romaneios: Array.isArray(parsed.romaneioArchive) ? parsed.romaneioArchive : undefined,
+                    cashflow: Array.isArray(parsed.cashflow) ? parsed.cashflow : undefined
                 };
                 replaceAllServerData(dataset, 'Backup restaurado! Recarregando...');
             };
@@ -2210,6 +2224,10 @@
                 title: '8. Tarefas & Etapas por Setor (Kanban + Lista)',
                 subtitle: 'Fluxo em 4 etapas para todos os 6 setores da planta Pari com checklists e notificação'
             },
+            caixa: {
+                title: '10. Fluxo de Caixa',
+                subtitle: 'Entradas e saídas, pagos e pendentes, saldo atual, a receber/a pagar, gráficos por mês e categoria e exportação CSV'
+            },
             whatsapp: {
                 title: '9. Central WhatsApp & Disparos',
                 subtitle: 'Gerador ao vivo com variáveis dinâmicas, 5 templates editáveis, contatos da equipe e histórico'
@@ -2270,6 +2288,7 @@
                 case 'products': html = renderProductsModule(); break;
                 case 'tasks': html = renderTasksModule(); break;
                 case 'whatsapp': html = renderWhatsAppModule(); break;
+                case 'caixa': html = renderCaixaModule(); break;
             }
 
             if (lastRenderedTab === appState.activeTab) {

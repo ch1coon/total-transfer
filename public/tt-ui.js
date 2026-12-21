@@ -11,7 +11,8 @@
         clients: '6. CRM Clientes',
         products: '7. Catálogo de Produtos',
         tasks: '8. Tarefas & Setores',
-        whatsapp: '9. Central WhatsApp'
+        whatsapp: '9. Central WhatsApp',
+        caixa: '10. Fluxo de Caixa'
     };
 
     function esc(s) {

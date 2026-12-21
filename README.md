@@ -15,6 +15,7 @@ e o administrador define quais módulos cada pessoa acessa.
 | `public/index.html` | O sistema (cópia adaptada do HTML original — **edite este daqui em diante**) |
 | `public/tt-sync.js` | Sincronização com o servidor (substitui o localStorage) |
 | `public/tt-ui.js` | Usuário logado, permissões, gestão de usuários |
+| `public/tt-caixa.js` | Módulo 10 — Fluxo de Caixa (lançamentos de entrada/saída, KPIs, gráficos, CSV) |
 | `public/login.html` | Tela de login |
 | `deploy/` | Scripts para Linux (systemd) e Windows |
 
@@ -257,6 +258,17 @@ Tudo em **Usuários** (menu lateral, só administradores), com duas abas:
 - Mudanças de permissão valem para quem já está logado ao recarregar a página.
 - Esqueceu a senha do admin? No servidor: `node server.js create-admin admin NovaSenha`
   (redefine a senha e garante que é administrador).
+
+## Fluxo de Caixa (módulo 10)
+
+- Lançamentos de **Entrada** ou **Saída**, **Pago** ou **Pendente**, com categoria, forma de pagamento,
+  cliente/fornecedor e observação. Pendente com data já passada aparece como **Vencido**.
+- No topo: saldo atual (entradas pagas − saídas pagas), entradas e saídas pagas, a receber e a pagar.
+- Gráfico dos últimos 6 meses (só o que foi pago) e gráfico por categoria (segue os filtros).
+- Filtros por texto, tipo, status, categoria e período; **CSV** exporta o que está filtrado.
+- Os lançamentos ficam no servidor (coleção `cashflow`), sincronizam entre usuários e entram no backup JSON.
+- Usuários que não são administradores só veem a aba se o módulo **10. Fluxo de Caixa** estiver
+  marcado no setor ou como extra.
 
 ### Limitações conhecidas
 - A permissão por módulo controla **quais telas** cada usuário vê. Os dados em si
