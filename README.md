@@ -16,7 +16,7 @@ e o administrador define quais módulos cada pessoa acessa.
 | `public/tt-sync.js` | Sincronização com o servidor (substitui o localStorage) |
 | `public/tt-ui.js` | Usuário logado, permissões, gestão de usuários |
 | `public/tt-aplicacao.js` | Setores do pedido (checkbox) e Entrada de Aplicação nas peças |
-| `public/tt-caixa.js` | Módulo 9 — Fluxo de Caixa (lançamentos de entrada/saída, KPIs, gráficos, CSV) |
+| `public/tt-caixa.js` | Módulo 9 — Fluxo de Caixa (lançamentos de entrada/saída, KPIs, gráficos, CSV, comprovantes, recibo) |
 | `public/login.html` | Tela de login |
 | `deploy/` | Scripts para Linux (systemd) e Windows |
 
@@ -293,6 +293,13 @@ Tudo em **Usuários** (menu lateral, só administradores), com duas abas:
   - cada **romaneio avulso/balcão** vira entrada do valor pago (sinal) e entrada pendente do saldo.
   - Romaneio de pedido não entra de novo (o valor já está no pedido).
   - Para mudar um automático, mude o pedido/romaneio; no caixa, tocar no status de um pedido marca o pedido como pago/pendente.
+- **Comprovantes** (📎): foto (reduzida para 1600px) ou PDF (até 10 MB), vários por lançamento.
+  No lançamento manual ficam em `proofs`; nos automáticos ficam no próprio pedido/romaneio (`paymentProofs`).
+  Os arquivos sobem para `/uploads` ao sincronizar.
+- **Recibo** (ícone de recibo na linha, ou botão no lançamento): A4 com 2 vias (cliente/fornecedor e loja),
+  valor por extenso, forma e data do pagamento. Entrada = "Recebemos de <cliente>" (com CPF/CNPJ do cadastro);
+  Saída = "Recebi(emos) de TOTALSUPRI…", para o fornecedor assinar. Imprime ou "Salvar como PDF".
+  Ao salvar uma entrada paga nova, o sistema pergunta se quer gerar o recibo.
 - Usuários que não são administradores só veem a aba se o módulo **9. Fluxo de Caixa** estiver
   marcado no setor ou como extra.
 

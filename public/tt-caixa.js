@@ -58,13 +58,14 @@
                 category: o.technique || 'Pedidos', entity: o.clientName || '',
                 payment: o.paymentMethod || '',
                 date: (paid && toISODate(o.paidAt)) || toISODate(o.createdAt) || '',
-                notes: paid ? '' : 'A receber — marque o pedido como Pago quando receber'
+                notes: paid ? '' : 'A receber — marque o pedido como Pago quando receber',
+                proofs: Array.isArray(o.paymentProofs) ? o.paymentProofs : []
             });
         }
         for (const a of appState.romaneioArchive || []) {
             if (a.mode !== 'avulso' || (Array.isArray(a.orders) && a.orders.length)) continue;
             const date = toISODate(a.issuedAt || a.savedAt);
-            const base = { auto: 'romaneio', sourceId: a.archiveCode, type: 'Entrada', category: 'Romaneio avulso / balcão', entity: a.clientName || '', payment: a.paymentMethod || '', date };
+            const base = { auto: 'romaneio', sourceId: a.archiveCode, type: 'Entrada', category: 'Romaneio avulso / balcão', entity: a.clientName || '', payment: a.paymentMethod || '', date, proofs: Array.isArray(a.paymentProofs) ? a.paymentProofs : [] };
             if (Number(a.paidAmount) > 0) out.push({ ...base, id: `auto:rom:${a.archiveCode}:pago`, status: 'Pago', amount: Number(a.paidAmount), desc: `Romaneio ${a.archiveCode}${Number(a.balanceDue) > 0 ? ' — sinal' : ''}` });
             if (Number(a.balanceDue) > 0) out.push({ ...base, id: `auto:rom:${a.archiveCode}:saldo`, status: 'Pendente', amount: Number(a.balanceDue), desc: `Romaneio ${a.archiveCode} — saldo a receber` });
         }
@@ -303,6 +304,10 @@
                                 <div class="text-right shrink-0 space-y-1">
                                     <div class="font-mono font-extrabold text-sm tabular-nums ${isIn ? 'text-emerald-400' : 'text-rose-400'}">${isIn ? '+' : '−'} ${money(t.amount)}</div>
                                     <button type="button" onclick="caixaToggleStatus('${esc(t.id)}')" class="px-2 py-0.5 rounded-full text-[11px] font-bold border ${badge}">${late ? 'Vencido' : esc(t.status)}</button>
+                                    <div class="flex items-center justify-end gap-0.5">
+                                        ${proofBtn(t)}
+                                        <button type="button" onclick="caixaReceipt('${esc(t.id)}')" class="p-1.5 rounded-lg text-bol-muted hover:text-bol-gold" title="Gerar recibo"><i data-lucide="receipt" class="w-4 h-4"></i></button>
+                                    </div>
                                 </div>
                             </div>`;
                         }).join('')}
@@ -344,6 +349,8 @@
                                                 class="px-2.5 py-1 rounded-full text-[11px] font-bold border whitespace-nowrap ${badge}">${late ? 'Vencido' : esc(t.status)}</button>
                                         </td>
                                         <td class="py-3 px-4 text-center whitespace-nowrap">
+                                            ${proofBtn(t)}
+                                            <button type="button" onclick="caixaReceipt('${esc(t.id)}')" class="p-1.5 rounded-lg text-bol-muted hover:text-bol-gold" title="Gerar recibo"><i data-lucide="receipt" class="w-4 h-4"></i></button>
                                             ${t.auto
                                                 ? `<button type="button" onclick="caixaOpen('${esc(t.id)}')" class="p-1.5 rounded-lg text-bol-muted hover:text-bol-cyan" title="${t.auto === 'pedido' ? 'Abrir o pedido' : 'Abrir romaneios'}"><i data-lucide="external-link" class="w-4 h-4"></i></button>`
                                                 : `<button type="button" onclick="openCaixaModal('${esc(t.id)}')" class="p-1.5 rounded-lg text-bol-muted hover:text-bol-gold" title="Editar"><i data-lucide="pencil" class="w-4 h-4"></i></button>
@@ -443,11 +450,16 @@
                         </div>
                     </div>
                     <div>
+                        <label class="block text-xs font-semibold text-bol-muted mb-1">Comprovante(s)</label>
+                        <div id="cx-proofs"></div>
+                    </div>
+                    <div>
                         <label class="block text-xs font-semibold text-bol-muted mb-1">Observações</label>
                         <textarea id="cx-notes" rows="2" placeholder="Ex.: NF 4521, parcela 1/3..." class="${inpCls}"></textarea>
                     </div>
-                    <div class="pt-3 border-t border-bol-border flex justify-end gap-2">
+                    <div class="pt-3 border-t border-bol-border flex flex-wrap justify-end gap-2">
                         <button type="button" id="cx-delete" onclick="caixaDelete(document.getElementById('cx-id').value)" class="mr-auto px-4 py-2 text-xs font-bold rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-400">Excluir</button>
+                        <button type="button" id="cx-receipt" onclick="caixaReceipt(document.getElementById('cx-id').value)" class="px-4 py-2 text-xs font-bold rounded-xl bg-bol-card border border-bol-border text-slate-200 inline-flex items-center gap-1.5"><i data-lucide="receipt" class="w-4 h-4 text-bol-gold"></i> Recibo</button>
                         <button type="button" onclick="closeCaixaModal()" class="px-4 py-2 text-xs font-bold rounded-xl bg-bol-card border border-bol-border text-slate-300">Cancelar</button>
                         <button type="submit" class="px-5 py-2 text-xs font-bold rounded-xl bg-bol-cyan text-white">Salvar</button>
                     </div>
@@ -497,6 +509,9 @@
         m.querySelector('#cx-payment').value = t ? (t.payment || 'Pix') : 'Pix';
         m.querySelector('#cx-entity').value = t ? (t.entity || '') : '';
         m.querySelector('#cx-notes').value = t ? (t.notes || '') : '';
+        m.querySelector('#cx-receipt').style.display = t ? '' : 'none';
+        modalProofs = t && Array.isArray(t.proofs) ? t.proofs.map(p => ({ ...p })) : [];
+        renderModalProofs();
         m.classList.remove('hidden');
         m.classList.add('flex');
         if (matchMedia('(pointer: fine)').matches) m.querySelector('#cx-desc').focus();
@@ -531,6 +546,7 @@
                 payment: m.querySelector('#cx-payment').value,
                 entity: m.querySelector('#cx-entity').value.trim(),
                 notes: m.querySelector('#cx-notes').value.trim(),
+                proofs: modalProofs.slice(),
                 updatedAt: new Date().toISOString(),
                 updatedBy: TTSync.user ? TTSync.user.name : ''
             };
@@ -544,6 +560,9 @@
             persist();
             closeCaixaModal();
             showToast(old ? 'Lançamento atualizado!' : 'Lançamento adicionado!', 'success');
+            if (!old && rec.status === 'Pago' && rec.type === 'Entrada') {
+                setTimeout(() => { if (confirm('Lançamento salvo. Deseja gerar o recibo agora?')) caixaReceipt(rec.id); }, 200);
+            }
             renderCurrentView();
         } catch (err) {
             /* reserveId já avisou */
@@ -582,9 +601,9 @@
     function caixaExportCSV() {
         const rows = filtered();
         if (!rows.length) { showToast('Nenhum registro para exportar.', 'warning'); return; }
-        const head = ['Data', 'Tipo', 'Status', 'Descricao', 'Categoria', 'Cliente_Fornecedor', 'Pagamento', 'Valor', 'Observacoes'];
+        const head = ['Data', 'Tipo', 'Status', 'Descricao', 'Categoria', 'Cliente_Fornecedor', 'Pagamento', 'Valor', 'Observacoes', 'Comprovantes'];
         const lines = rows.map(t => [fmtDate(t.date), t.type, isOverdue(t) ? 'Vencido' : t.status, t.desc, t.category, t.entity, t.payment,
-            (Number(t.amount) || 0).toFixed(2).replace('.', ','), t.notes]
+            (Number(t.amount) || 0).toFixed(2).replace('.', ','), t.notes, proofsOf(t).length]
             .map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';'));
         const blob = new Blob(['\uFEFF' + head.join(';') + '\n' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
         const a = document.createElement('a');
@@ -597,9 +616,328 @@
         showToast('CSV exportado!', 'success');
     }
 
+    // -----------------------------------------------------------------------
+    // Comprovantes (foto ou PDF) — lançamento manual guarda em t.proofs;
+    // lançamento automático guarda no próprio pedido / romaneio (paymentProofs).
+    // Os arquivos sobem para o servidor ao sincronizar (tt-sync).
+    // -----------------------------------------------------------------------
+    let modalProofs = [];
+    const MAX_PDF_BYTES = 10 * 1024 * 1024;
+
+    const proofsOf = (t) => (Array.isArray(t.proofs) ? t.proofs : []);
+
+    function proofBtn(t) {
+        const n = proofsOf(t).length;
+        return `<button type="button" onclick="caixaProofs('${esc(t.id)}')" class="relative p-1.5 rounded-lg ${n ? 'text-bol-cyan' : 'text-bol-muted'} hover:text-bol-cyan" title="${n ? `${n} comprovante(s)` : 'Anexar comprovante'}"><i data-lucide="paperclip" class="w-4 h-4"></i>${n ? `<span class="absolute -top-0.5 -right-0.5 min-w-[15px] h-[15px] px-0.5 rounded-full bg-bol-cyan text-white text-[9px] font-black leading-[15px]">${n}</span>` : ''}</button>`;
+    }
+
+    // Onde ficam os comprovantes de um lançamento (scope = 'modal' ou id do lançamento).
+    function proofHost(scope) {
+        if (scope === 'modal') return { get: () => modalProofs, save: () => {} };
+        const id = String(scope);
+        if (!id.startsWith('auto:')) {
+            const t = list().find(x => x.id === id);
+            return t && {
+                get: () => (Array.isArray(t.proofs) ? t.proofs : (t.proofs = [])),
+                save: () => { t.updatedAt = new Date().toISOString(); t.updatedBy = TTSync.user ? TTSync.user.name : ''; persist(); }
+            };
+        }
+        const a = autoEntries().find(x => x.id === id);
+        if (!a) return null;
+        if (a.auto === 'pedido') {
+            const o = (appState.orders || []).find(x => x.id === a.sourceId);
+            return o && { get: () => (Array.isArray(o.paymentProofs) ? o.paymentProofs : (o.paymentProofs = [])), save: () => saveOrdersToStorage() };
+        }
+        const r = (appState.romaneioArchive || []).find(x => x.archiveCode === a.sourceId);
+        return r && { get: () => (Array.isArray(r.paymentProofs) ? r.paymentProofs : (r.paymentProofs = [])), save: () => saveRomaneioArchiveToStorage() };
+    }
+
+    function readProofFile(file) {
+        if (/^image\//.test(file.type)) return shrinkPhoto(file, 1600, 0.85).then(url => ({ url, kind: 'image' }));
+        if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
+            if (file.size > MAX_PDF_BYTES) return Promise.reject(new Error(`"${file.name}" passa de 10 MB.`));
+            return new Promise((resolve, reject) => {
+                const fr = new FileReader();
+                fr.onload = () => resolve({ url: String(fr.result).replace(/^data:[^;]*;/, 'data:application/pdf;'), kind: 'pdf' });
+                fr.onerror = () => reject(new Error(`Não foi possível ler "${file.name}".`));
+                fr.readAsDataURL(file);
+            });
+        }
+        return Promise.reject(new Error(`"${file.name}": envie foto (JPG/PNG) ou PDF.`));
+    }
+
+    async function cxAddProofFiles(scope, input) {
+        const files = [...(input.files || [])];
+        input.value = '';
+        if (!files.length) return;
+        const host = proofHost(scope);
+        if (!host) return;
+        let added = 0;
+        for (const f of files) {
+            try {
+                const r = await readProofFile(f);
+                host.get().push({ ...r, name: f.name || (r.kind === 'pdf' ? 'comprovante.pdf' : 'comprovante.jpg'), addedAt: new Date().toISOString(), addedBy: TTSync.user ? TTSync.user.name : '' });
+                added++;
+            } catch (err) {
+                showToast(err.message, 'warning');
+            }
+        }
+        if (!added) return;
+        host.save();
+        refreshProofViews(scope);
+        if (scope !== 'modal') showToast(`${added} comprovante(s) anexado(s)!`, 'success');
+    }
+
+    function cxRemoveProof(scope, idx) {
+        const host = proofHost(scope);
+        if (!host) return;
+        const arr = host.get();
+        if (!arr[idx] || !confirm(`Remover o comprovante "${arr[idx].name || 'arquivo'}"?`)) return;
+        arr.splice(idx, 1);
+        host.save();
+        refreshProofViews(scope);
+    }
+
+    function cxOpenProof(scope, idx) {
+        const host = proofHost(scope);
+        const p = host && host.get()[idx];
+        if (!p) return;
+        if (p.kind !== 'pdf' && typeof openImageViewer === 'function') return openImageViewer(p.url);
+        if (String(p.url).startsWith('data:')) {
+            // data: não abre direto em nova aba; converte em blob.
+            fetch(p.url).then(r => r.blob()).then(b => window.open(URL.createObjectURL(b), '_blank'));
+        } else {
+            window.open(p.url, '_blank');
+        }
+    }
+
+    function proofsEditorHTML(scope, arr) {
+        const sc = esc(scope);
+        const items = arr.map((p, i) => `
+            <div class="relative group w-24 shrink-0">
+                <button type="button" onclick="cxOpenProof('${sc}', ${i})" class="block w-24 h-24 rounded-xl overflow-hidden border border-bol-border bg-bol-black" title="Abrir">
+                    ${p.kind === 'pdf'
+                        ? `<div class="w-full h-full flex flex-col items-center justify-center gap-1 text-rose-400"><i data-lucide="file-text" class="w-8 h-8"></i><span class="text-[10px] font-black">PDF</span></div>`
+                        : `<img src="${esc(p.url)}" class="w-full h-full object-cover" alt="">`}
+                </button>
+                <div class="text-[10px] text-bol-muted truncate mt-1" title="${esc(p.name)}">${esc(p.name || 'arquivo')}</div>
+                <button type="button" onclick="cxRemoveProof('${sc}', ${i})" class="absolute -top-1.5 -right-1.5 w-6 h-6 rounded-full bg-rose-500 text-white text-xs font-black shadow" title="Remover">✕</button>
+            </div>`).join('');
+        return `
+            <div class="space-y-2.5">
+                ${arr.length ? `<div class="flex flex-wrap gap-3">${items}</div>` : '<div class="text-xs text-bol-muted">Nenhum comprovante anexado.</div>'}
+                <div class="flex flex-wrap gap-2">
+                    <label class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-xl bg-bol-card border border-bol-border text-slate-200 hover:text-white cursor-pointer">
+                        <i data-lucide="paperclip" class="w-4 h-4 text-bol-cyan"></i> Anexar foto ou PDF
+                        <input type="file" accept="image/*,application/pdf,.pdf" multiple class="hidden" onchange="cxAddProofFiles('${sc}', this)">
+                    </label>
+                    <label class="only-touch items-center gap-1.5 px-3 py-2 text-xs font-bold rounded-xl bg-bol-card border border-bol-border text-slate-200 hover:text-white cursor-pointer">
+                        <i data-lucide="camera" class="w-4 h-4 text-bol-gold"></i> Tirar foto
+                        <input type="file" accept="image/*" capture="environment" class="hidden" onchange="cxAddProofFiles('${sc}', this)">
+                    </label>
+                </div>
+            </div>`;
+    }
+
+    function renderModalProofs() {
+        const box = document.getElementById('cx-proofs');
+        if (!box) return;
+        box.innerHTML = proofsEditorHTML('modal', modalProofs);
+        if (typeof refreshLucideIcons === 'function') refreshLucideIcons(); else if (window.lucide) lucide.createIcons();
+    }
+
+    function refreshProofViews(scope) {
+        if (scope === 'modal') return renderModalProofs();
+        renderProofModal(scope);
+        renderCurrentView();
+    }
+
+    function ensureProofModal() {
+        let m = document.getElementById('caixa-proof-modal');
+        if (m) return m;
+        m = document.createElement('div');
+        m.id = 'caixa-proof-modal';
+        m.className = 'fixed inset-0 z-[60] hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4';
+        m.addEventListener('click', (e) => { if (e.target === m) closeProofModal(); });
+        document.body.appendChild(m);
+        return m;
+    }
+
+    function renderProofModal(scope) {
+        const m = document.getElementById('caixa-proof-modal');
+        if (!m || m.classList.contains('hidden') || m.dataset.scope !== scope) return;
+        const t = findEntry(scope);
+        const host = proofHost(scope);
+        if (!t || !host) return closeProofModal();
+        m.innerHTML = `
+            <div class="bg-bol-surface border border-bol-border rounded-2xl w-full max-w-lg overflow-hidden shadow-2xl animate-fade-in">
+                <div class="px-6 py-4 border-b border-bol-border flex items-center justify-between gap-3 bg-bol-sidebar">
+                    <div class="min-w-0">
+                        <h3 class="font-bold text-base text-white">Comprovantes</h3>
+                        <div class="text-xs text-bol-muted truncate">${esc(t.desc)} • ${money(t.amount)}</div>
+                    </div>
+                    <button type="button" onclick="closeProofModal()" class="p-1.5 rounded-lg text-bol-muted hover:text-white hover:bg-bol-card">✕</button>
+                </div>
+                <div class="p-6 space-y-4 max-h-[75vh] overflow-y-auto">
+                    ${t.auto ? `<p class="text-[11px] text-bol-muted">Fica guardado no ${t.auto === 'pedido' ? `pedido ${esc(t.sourceId)}` : `romaneio ${esc(t.sourceId)}`}.</p>` : ''}
+                    ${proofsEditorHTML(scope, host.get())}
+                    <div class="pt-3 border-t border-bol-border flex justify-end gap-2">
+                        <button type="button" onclick="caixaReceipt('${esc(scope)}')" class="px-4 py-2 text-xs font-bold rounded-xl bg-bol-card border border-bol-border text-slate-200 inline-flex items-center gap-1.5"><i data-lucide="receipt" class="w-4 h-4 text-bol-gold"></i> Gerar recibo</button>
+                        <button type="button" onclick="closeProofModal()" class="px-5 py-2 text-xs font-bold rounded-xl bg-bol-cyan text-white">Pronto</button>
+                    </div>
+                </div>
+            </div>`;
+        if (typeof refreshLucideIcons === 'function') refreshLucideIcons(); else if (window.lucide) lucide.createIcons();
+    }
+
+    function caixaProofs(id) {
+        if (!proofHost(id)) return;
+        const m = ensureProofModal();
+        m.dataset.scope = id;
+        m.classList.remove('hidden');
+        m.classList.add('flex');
+        renderProofModal(id);
+    }
+
+    function closeProofModal() {
+        const m = document.getElementById('caixa-proof-modal');
+        if (!m) return;
+        m.classList.add('hidden');
+        m.classList.remove('flex');
+        m.innerHTML = '';
+    }
+
+    // -----------------------------------------------------------------------
+    // Recibo de pagamento (A4 com 2 vias: cliente/fornecedor e loja)
+    // -----------------------------------------------------------------------
+    const findEntry = (id) => (String(id).startsWith('auto:') ? autoEntries() : list()).find(x => x.id === id);
+
+    const UNI = ['zero', 'um', 'dois', 'três', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove', 'dez', 'onze', 'doze', 'treze', 'quatorze', 'quinze', 'dezesseis', 'dezessete', 'dezoito', 'dezenove'];
+    const DEZ = ['', '', 'vinte', 'trinta', 'quarenta', 'cinquenta', 'sessenta', 'setenta', 'oitenta', 'noventa'];
+    const CEM = ['', 'cento', 'duzentos', 'trezentos', 'quatrocentos', 'quinhentos', 'seiscentos', 'setecentos', 'oitocentos', 'novecentos'];
+
+    function ate999(n) {
+        if (n === 100) return 'cem';
+        const parts = [];
+        const c = Math.floor(n / 100), r = n % 100;
+        if (c) parts.push(CEM[c]);
+        if (r) parts.push(r < 20 ? UNI[r] : (r % 10 ? `${DEZ[Math.floor(r / 10)]} e ${UNI[r % 10]}` : DEZ[r / 10]));
+        return parts.join(' e ');
+    }
+
+    function inteiroExtenso(n) {
+        if (n === 0) return 'zero';
+        const NAMES = [['', ''], ['mil', 'mil'], ['milhão', 'milhões'], ['bilhão', 'bilhões']];
+        const groups = [];
+        for (let x = n; x > 0; x = Math.floor(x / 1000)) groups.push(x % 1000);
+        const parts = [];
+        for (let i = groups.length - 1; i >= 0; i--) {
+            const g = groups[i];
+            if (!g) continue;
+            let txt;
+            if (i === 0) txt = ate999(g);
+            else if (i === 1) txt = g === 1 ? 'mil' : `${ate999(g)} mil`;
+            else txt = `${ate999(g)} ${g === 1 ? NAMES[i][0] : NAMES[i][1]}`;
+            parts.push({ txt, g, i });
+        }
+        return parts.map((p, k) => {
+            if (k === 0) return p.txt;
+            const last = k === parts.length - 1;
+            return (last && (p.g < 100 || p.g % 100 === 0) ? ' e ' : ' ') + p.txt;
+        }).join('');
+    }
+
+    function valorExtenso(v) {
+        const total = Math.round((Number(v) || 0) * 100);
+        const reais = Math.floor(total / 100), cents = total % 100;
+        const out = [];
+        if (reais) out.push(`${inteiroExtenso(reais)}${reais >= 1e6 && reais % 1e6 === 0 ? ' de' : ''} ${reais === 1 ? 'real' : 'reais'}`);
+        if (cents) out.push(`${ate999(cents)} ${cents === 1 ? 'centavo' : 'centavos'}`);
+        return out.length ? out.join(' e ') : 'zero real';
+    }
+
+    function receiptParty(t) {
+        // Documento do cliente (só para entradas)
+        let doc = '';
+        if (t.type === 'Entrada') {
+            const o = t.auto === 'pedido' ? (appState.orders || []).find(x => x.id === t.sourceId) : null;
+            const c = (appState.clients || []).find(x => (o && o.clientId && x.id === o.clientId) || (t.entity && x.name === t.entity));
+            doc = (c && c.doc) || '';
+        }
+        return { name: t.entity || '', doc };
+    }
+
+    function receiptVia(t, via) {
+        const isIn = t.type === 'Entrada';
+        const party = receiptParty(t);
+        const blank = '<span style="display:inline-block;min-width:240px;border-bottom:1px solid #000;">&nbsp;</span>';
+        const company = `<strong>${esc(COMPANY.legalName)}</strong> (${esc(COMPANY.name)}), CNPJ ${esc(COMPANY.cnpj)}`;
+        const partyTxt = party.name ? `<strong>${esc(party.name)}</strong>${party.doc ? `, CPF/CNPJ ${esc(party.doc)}` : ''}` : blank;
+        const dateISO = t.status === 'Pago' && t.date ? t.date : todayISO();
+        const longDate = new Date(`${dateISO}T12:00:00`).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' });
+        const amount = money(t.amount);
+        const body = isIn
+            ? `Recebemos de ${partyTxt} a importância de <strong>${amount}</strong> (${valorExtenso(t.amount)}), referente a <strong>${esc(t.desc)}</strong>.`
+            : `Recebi(emos) de ${company} a importância de <strong>${amount}</strong> (${valorExtenso(t.amount)}), referente a <strong>${esc(t.desc)}</strong>.`;
+        const lbl = 'font-size:9px;color:#475569;text-transform:uppercase;font-weight:700;letter-spacing:.04em;';
+        const signer = isIn
+            ? `<div style="font-weight:800;">${esc(COMPANY.name)}</div><div style="font-size:10px;">${esc(COMPANY.legalName)} • CNPJ ${esc(COMPANY.cnpj)}</div>`
+            : `<div style="font-weight:800;">${party.name ? esc(party.name) : 'Assinatura do recebedor'}</div><div style="font-size:10px;">Nome / CPF ou CNPJ</div>`;
+        return `
+            <div style="border:1.5px solid #0f172a;border-radius:10px;padding:16px 18px;font-family:Inter,Arial,sans-serif;color:#000;page-break-inside:avoid;">
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;border-bottom:2px solid #0f172a;padding-bottom:8px;margin-bottom:12px;">
+                    <div>
+                        <div style="font-size:18px;font-weight:900;">${esc(COMPANY.name)}</div>
+                        <div style="font-size:9.5px;color:#334155;">${esc(COMPANY.legalName)} • CNPJ ${esc(COMPANY.cnpj)}</div>
+                        <div style="font-size:9.5px;color:#334155;">${esc(COMPANY.address)} • WhatsApp ${esc(COMPANY.whatsappDisplay)}</div>
+                    </div>
+                    <div style="text-align:right;white-space:nowrap;">
+                        <div style="font-size:16px;font-weight:900;letter-spacing:.08em;">RECIBO</div>
+                        <div style="font-size:10px;">Nº ${esc(t.sourceId || t.id)}</div>
+                        <div style="margin-top:4px;border:1.5px solid #0f172a;border-radius:6px;padding:3px 10px;font-size:16px;font-weight:900;background:#f1f5f9;">${amount}</div>
+                    </div>
+                </div>
+                <p style="font-size:13px;line-height:1.75;margin:0 0 12px;text-align:justify;">${body}</p>
+                <div style="display:flex;flex-wrap:wrap;gap:6px 22px;font-size:11px;margin-bottom:10px;">
+                    <div><span style="${lbl}">Forma de pagamento</span><br><strong>${esc(t.payment || '—')}</strong></div>
+                    <div><span style="${lbl}">Data do pagamento</span><br><strong>${fmtDate(dateISO)}</strong></div>
+                    <div><span style="${lbl}">Categoria</span><br><strong>${esc(t.category || '—')}</strong></div>
+                    ${t.status !== 'Pago' ? `<div><span style="${lbl}">Situação</span><br><strong style="color:#b45309;">Pendente</strong></div>` : ''}
+                </div>
+                ${t.notes && !t.auto ? `<div style="font-size:10.5px;color:#334155;margin-bottom:8px;"><strong>Obs.:</strong> ${esc(t.notes)}</div>` : ''}
+                <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:20px;margin-top:22px;">
+                    <div style="font-size:11px;">São Paulo, ${longDate}.</div>
+                    <div style="text-align:center;min-width:250px;">
+                        <div style="border-top:1px solid #000;padding-top:4px;font-size:11px;">${signer}</div>
+                    </div>
+                </div>
+                <div style="text-align:right;font-size:8.5px;color:#64748b;margin-top:8px;">${via}</div>
+            </div>`;
+    }
+
+    function caixaReceipt(id) {
+        const t = findEntry(id);
+        if (!t) { showToast('Salve o lançamento antes de gerar o recibo.', 'warning'); return; }
+        if (t.status !== 'Pago' && !confirm('Este lançamento ainda está PENDENTE. Gerar o recibo mesmo assim?')) return;
+        const isIn = t.type === 'Entrada';
+        document.getElementById('print-romaneio-area').innerHTML = `
+            ${receiptVia(t, isIn ? 'VIA DO CLIENTE' : 'VIA DO FORNECEDOR')}
+            <div style="border-top:1.5px dashed #64748b;margin:18px 0;position:relative;text-align:center;">
+                <span style="position:relative;top:-8px;background:#fff;padding:0 8px;font-size:9px;color:#64748b;font-family:Arial,sans-serif;">✂ recorte aqui</span>
+            </div>
+            ${receiptVia(t, 'VIA DA LOJA')}`;
+        closeCaixaModal();
+        closeProofModal();
+        showToast('Recibo pronto — escolha a impressora ou "Salvar como PDF".', 'info');
+        setTimeout(() => window.print(), 150);
+    }
+
     document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') closeCaixaModal();
+        if (e.key !== 'Escape') return;
+        const pm = document.getElementById('caixa-proof-modal');
+        if (pm && !pm.classList.contains('hidden')) return closeProofModal();
+        closeCaixaModal();
     });
 
-    Object.assign(window, { caixaOpen, renderCaixaModule, caixaSetFilter, openCaixaModal, closeCaixaModal, caixaToggleStatus, caixaDelete, caixaExportCSV });
+    Object.assign(window, { caixaOpen, renderCaixaModule, caixaSetFilter, openCaixaModal, closeCaixaModal, caixaToggleStatus, caixaDelete, caixaExportCSV, caixaReceipt, caixaProofs, closeProofModal, cxAddProofFiles, cxRemoveProof, cxOpenProof });
 })();
