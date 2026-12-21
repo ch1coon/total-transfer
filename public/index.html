@@ -1442,7 +1442,15 @@
                 autoDeductStock: true,
                 autoCreateTask: true,
                 payStatus: 'Pendente',
-                application: null
+                application: null,
+                artName: '',
+                rollWidth: 58,
+                marginCm: 0.5,
+                gapYCm: 0.5,
+                autoRotate: true,
+                showCfg: false,
+                showOrderOpts: false,
+                ...loadCalcConfig()
             }
         };
 
@@ -2199,7 +2207,7 @@
             },
             calculator: {
                 title: '2. Calculadora Bobina 58cm & Nova Ordem de Pedido',
-                subtitle: 'Encaixe em 58cm, tabela escalonada R$ 60–40/m, upload de foto e arquivo técnico, estoque e tarefa'
+                subtitle: 'Um desenho por vez: medidas, encaixe na bobina com auto-rotação, prévia, miniatura e arquivo de produção'
             },
             orders: {
                 title: '3. Ordens de Pedido & Produção',
@@ -2301,6 +2309,7 @@
             }
             lastRenderedTab = appState.activeTab;
             refreshLucideIcons();
+            if (appState.activeTab === 'calculator') drawCalcCanvas();
         }
 
         function morphChildren(from, to) {
@@ -2601,459 +2610,783 @@
             return 'Saul';
         }
 
+        // Configuração da bobina (largura, margem, espaços, auto-rotação) fica
+        // salva neste aparelho para não precisar redigitar a cada pedido.
+        const CALC_CFG_FIELDS = ['rollWidth', 'marginCm', 'spacingCm', 'gapYCm', 'autoRotate'];
+        function loadCalcConfig() {
+            try {
+                const saved = JSON.parse(localStorage.getItem('tt_calc_cfg') || '{}');
+                const out = {};
+                ['rollWidth', 'marginCm', 'spacingCm', 'gapYCm', 'autoRotate'].forEach(k => { if (saved[k] !== undefined) out[k] = saved[k]; });
+                return out;
+            } catch { return {}; }
+        }
+        function saveCalcConfig() {
+            const c = appState.calc;
+            const out = {};
+            CALC_CFG_FIELDS.forEach(k => { out[k] = c[k]; });
+            try { localStorage.setItem('tt_calc_cfg', JSON.stringify(out)); } catch { /* sem espaço */ }
+        }
+
+        // Encaixe de UM desenho na bobina: testa normal e girado 90° e fica com
+        // a orientação que gasta menos metro linear (empate mantém normal).
         function calculateRoll58() {
-            const rollW = COMPANY.rollWidthCm;
-            const w = Math.max(0.5, parseFloat(appState.calc.artWidth) || 0);
-            const h = Math.max(0.5, parseFloat(appState.calc.artHeight) || 0);
-            const gapCm = Math.max(0, parseFloat(appState.calc.spacingCm) || 0);
-            const qty = Math.max(1, parseInt(appState.calc.quantity) || 1);
+            const c = appState.calc;
+            const num = (v, d) => { const n = parseFloat(v); return Number.isFinite(n) ? n : d; };
+            const rollW = Math.min(300, Math.max(10, num(c.rollWidth, COMPANY.rollWidthCm)));
+            const margin = Math.max(0, num(c.marginCm, 0));
+            const gapX = Math.max(0, num(c.spacingCm, 0));
+            const gapY = Math.max(0, num(c.gapYCm, gapX));
+            const usableW = Math.max(0.5, rollW - 2 * margin);
+            const w = Math.max(0, num(c.artWidth, 0));
+            const h = Math.max(0, num(c.artHeight, 0));
+            const qty = Math.max(0, parseInt(c.quantity, 10) || 0);
+            const valid = w > 0 && h > 0 && qty > 0;
 
-            let perRow = Math.floor((rollW + gapCm) / (w + gapCm));
-            if (perRow < 1) perRow = 1;
+            const layout = (pw, ph, rotated) => {
+                const cols = Math.max(1, Math.floor((usableW + gapX) / (pw + gapX)));
+                const rows = Math.ceil(qty / cols);
+                const lenCm = rows * ph + Math.max(0, rows - 1) * gapY + 2 * margin;
+                return { pw, ph, cols, rows, rotated, lenCm };
+            };
+            const options = [];
+            if (valid && w <= usableW + 0.001) options.push(layout(w, h, false));
+            if (valid && c.autoRotate && w !== h && h <= usableW + 0.001) options.push(layout(h, w, true));
+            options.sort((a, b) => Math.abs(a.lenCm - b.lenCm) < 0.001 ? (a.rotated ? 1 : -1) : a.lenCm - b.lenCm);
+            const best = options[0] || null;
 
-            const rows = Math.ceil(qty / perRow);
-            const totalHeightCm = rows * (h + gapCm);
-            const meters = Math.max(0.5, Number((totalHeightCm / 100).toFixed(2)));
+            const lenCm = best ? Number(best.lenCm.toFixed(1)) : 0;
+            const realMeters = Number((lenCm / 100).toFixed(2));
+            // Cobrança mínima de 0,5 m (regra da loja).
+            const meters = best ? Math.max(0.5, Number(realMeters.toFixed(2))) : 0;
 
-            const selectedProd = appState.products.find(p => p.id === appState.calc.selectedProductId);
-            const isUnitBilling = appState.calc.billingType === 'unit';
-            const useTiered = !isUnitBilling && (selectedProd ? selectedProd.useTieredTable : appState.calc.useTieredTable);
-
+            const selectedProd = appState.products.find(p => p.id === c.selectedProductId);
+            const isUnitBilling = c.billingType === 'unit';
+            const useTiered = !isUnitBilling && (selectedProd ? selectedProd.useTieredTable : c.useTieredTable);
             const autoTierPrice = getTieredPrice(meters);
             const productBasePrice = selectedProd ? Number(selectedProd.price) : autoTierPrice;
+            const defaultRate = isUnitBilling ? productBasePrice : (useTiered ? autoTierPrice : productBasePrice);
+            const finalPricePerMeter = c.useCustomPrice ? (parseFloat(c.customPricePerMeter) || defaultRate) : defaultRate;
 
-            const defaultRate = isUnitBilling
-                ? productBasePrice
-                : (useTiered ? autoTierPrice : productBasePrice);
-
-            const finalPricePerMeter = appState.calc.useCustomPrice
-                ? (parseFloat(appState.calc.customPricePerMeter) || defaultRate)
-                : defaultRate;
-
-            const totalValue = isUnitBilling
+            const totalValue = !best ? 0 : isUnitBilling
                 ? Number((qty * finalPricePerMeter).toFixed(2))
                 : Number((meters * finalPricePerMeter).toFixed(2));
-
-            const usedWidthCm = Math.min(rollW, (perRow * w) + ((perRow - 1) * gapCm));
-            const efficiencyPct = Math.min(100, Math.round((usedWidthCm / rollW) * 100));
+            const unitValue = qty ? totalValue / qty : 0;
+            const efficiencyPct = best ? Math.min(100, (w * h * qty) / Math.max(0.01, rollW * best.lenCm) * 100) : 0;
 
             return {
-                w,
-                h,
-                gapCm,
-                qty,
-                perRow,
-                rows,
+                ok: !!best,
+                valid,
+                exceedsWidth: valid && !best,
+                rollW, margin, gapX, gapY, usableW,
+                w, h, qty,
+                gapCm: gapX,
+                pw: best ? best.pw : w,
+                ph: best ? best.ph : h,
+                perRow: best ? best.cols : 0,
+                rows: best ? best.rows : 0,
+                rotated: best ? best.rotated : false,
+                lenCm,
+                realMeters,
                 meters,
+                minApplied: !!best && realMeters < 0.5,
                 isUnitBilling,
                 useTiered,
                 autoTierPrice,
                 productBasePrice,
                 finalPricePerMeter,
                 totalValue,
-                usedWidthCm: Number(usedWidthCm.toFixed(1)),
-                efficiencyPct,
-                exceedsWidth: w > rollW
+                unitValue,
+                efficiencyPct
             };
         }
 
+        const CALC_PRESETS = [
+            ['Logo 8×5', 8, 5], ['Peito 10×10', 10, 10], ['Manga 7×25', 7, 25],
+            ['A4 20×28', 20, 28], ['Costas 28×35', 28, 35], ['A3 28×40', 28, 40]
+        ];
+
+        // Linhas mostradas na prévia: até 5, e no máximo ~1,5x a largura da
+        // bobina de altura (desenho grande não vira um canvas de 2 metros).
+        function calcShownRows(m) {
+            if (!m.ok) return 0;
+            const fit = Math.floor((m.rollW * 1.5 + m.gapY) / (m.ph + m.gapY));
+            return Math.min(m.rows, 5, Math.max(1, fit));
+        }
+
+        function fmtCalcNum(v, d = 1) {
+            return (Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
+        }
+
         function renderCalculatorModule() {
+            const c = appState.calc;
             const m = calculateRoll58();
-            const selectedClient = appState.clients.find(c => c.id === appState.calc.selectedClientId);
-            const selectedProd = appState.products.find(p => p.id === appState.calc.selectedProductId);
+            const selectedClient = appState.clients.find(x => x.id === c.selectedClientId);
+            const selectedProd = appState.products.find(p => p.id === c.selectedProductId);
+            const inputCls = 'w-full bg-bol-black border border-bol-border rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-bol-cyan';
+            const smallNumCls = 'w-full bg-bol-black border border-bol-border rounded-xl px-2 py-2 text-sm font-bold text-center text-white focus:outline-none focus:border-bol-cyan';
+            const tierCls = (on) => on ? 'border-2 border-emerald-500 bg-emerald-500/15 text-white' : 'border border-bol-border bg-bol-card text-bol-muted';
+            const noManual = !c.useCustomPrice && m.useTiered && m.ok;
+            const tiers = [
+                ['1 a 9 m', 60, m.meters < 10], ['10 a 49 m', 50, m.meters >= 10 && m.meters < 50],
+                ['50 a 99 m', 45, m.meters >= 50 && m.meters < 100], ['100 m+', 40, m.meters >= 100]
+            ];
+            const unitLabel = m.isUnitBilling ? 'un' : 'm';
+            const hiddenRows = m.ok ? m.rows - calcShownRows(m) : 0;
 
             return `
-                <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 animate-fade-in">
-                    <!-- COLUNA ESQUERDA (7 cols) -->
-                    <div class="xl:col-span-7 space-y-5">
-                        <!-- Bloco 1: Cliente -->
-                        <div class="bg-bol-surface border border-bol-border rounded-2xl p-5 space-y-4">
-                            <div class="flex items-center justify-between">
+                <div class="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start animate-fade-in">
+                    <!-- ==================== COLUNA ESQUERDA: FORMULÁRIO ==================== -->
+                    <div class="xl:col-span-5 space-y-4">
+
+                        <!-- 1. Identificação -->
+                        <div class="bg-bol-surface border border-bol-border rounded-2xl p-4 sm:p-5 space-y-4">
+                            <div class="flex items-center justify-between gap-2">
                                 <h3 class="text-sm font-bold text-white flex items-center gap-2">
-                                    <i data-lucide="user-check" class="w-5 h-5 text-bol-gold"></i>
-                                    1. Identificação do Cliente
+                                    <i data-lucide="file-image" class="w-4 h-4 text-bol-cyan"></i>
+                                    Identificação do Desenho
                                 </h3>
-                                <button type="button" onclick="openClientModal()" class="text-xs font-semibold text-bol-cyan hover:underline">
-                                    + Cadastrar no CRM
+                                <button type="button" onclick="resetCalcForm()" class="inline-flex items-center gap-1 text-xs font-semibold text-bol-muted hover:text-rose-400 transition">
+                                    <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                                    Limpar / Novo
                                 </button>
                             </div>
 
                             <div>
-                                <label class="block text-xs font-semibold text-bol-muted mb-1">Selecionar Cliente Cadastrado (Puxa CPF/CNPJ, WhatsApp e regra de preço)</label>
-                                <select onchange="onSelectCalcClient(this.value)"
-                                    class="w-full bg-bol-black border border-bol-border rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-bol-cyan">
-                                    <option value="">-- Cliente Avulso / Digitar Manualmente --</option>
-                                    ${appState.clients.map(c => `
-                                        <option value="${c.id}" ${appState.calc.selectedClientId === c.id ? 'selected' : ''}>
-                                            ${c.name} ${c.doc ? `• ${c.doc}` : ''} (${c.priceRule === 'fixed' ? 'Acordo Fixo: ' + formatCurrency(c.specialPrice) + '/m' : 'Tabela Auto'})
+                                <div class="flex items-center justify-between mb-1">
+                                    <label class="block text-[11px] font-semibold text-bol-muted">Cliente cadastrado</label>
+                                    <button type="button" onclick="openClientModal()" class="text-[11px] font-semibold text-bol-cyan hover:underline">+ Cadastrar no CRM</button>
+                                </div>
+                                <select onchange="onSelectCalcClient(this.value)" class="${inputCls} !text-xs">
+                                    <option value="">-- Cliente avulso / digitar --</option>
+                                    ${appState.clients.map(cl => `
+                                        <option value="${cl.id}" ${c.selectedClientId === cl.id ? 'selected' : ''}>
+                                            ${cl.name} ${cl.doc ? `• ${cl.doc}` : ''} (${cl.priceRule === 'fixed' ? 'Acordo: ' + formatCurrency(cl.specialPrice) + '/m' : 'Tabela Auto'})
                                         </option>
                                     `).join('')}
                                 </select>
+                                ${selectedClient && selectedClient.priceRule === 'fixed' ? `
+                                    <p class="text-[11px] text-bol-gold font-bold mt-1 flex items-center gap-1"><i data-lucide="star" class="w-3 h-3"></i>Acordo especial: ${formatCurrency(selectedClient.specialPrice)}/m</p>
+                                ` : ''}
                             </div>
 
-                            ${selectedClient ? `
-                                <div class="bg-bol-card border border-bol-border rounded-xl px-3.5 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2">
-                                    <span class="text-slate-300">CPF/CNPJ: <strong class="text-white">${selectedClient.doc || 'Não informado'}</strong></span>
-                                    ${selectedClient.priceRule === 'fixed' ? `
-                                        <span class="text-bol-gold font-bold flex items-center gap-1">
-                                            <i data-lucide="star" class="w-3.5 h-3.5"></i>
-                                            Acordo Especial: ${formatCurrency(selectedClient.specialPrice)}/m
-                                        </span>
-                                    ` : `<span class="text-bol-cyan font-semibold">Tabela Escalonada Automática</span>`}
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-[11px] font-semibold text-bol-muted mb-1">Nome do Cliente</label>
+                                    <input type="text" value="${escAttr(c.clientName)}" oninput="updateCalcState('clientName', this.value)" placeholder="Ex: Modas Brás" class="${inputCls}">
                                 </div>
-                            ` : ''}
+                                <div>
+                                    <label class="block text-[11px] font-semibold text-bol-muted mb-1">WhatsApp</label>
+                                    <input type="tel" value="${escAttr(c.clientPhone)}" oninput="updateCalcState('clientPhone', this.value)" placeholder="(11) 99999-9999" class="${inputCls}">
+                                </div>
+                                <div class="sm:col-span-2">
+                                    <label class="block text-[11px] font-semibold text-bol-muted mb-1">Nome / Descrição do Desenho</label>
+                                    <input type="text" value="${escAttr(c.artName)}" oninput="updateCalcState('artName', this.value)" placeholder="Ex: Logo Peito Oficial" class="${inputCls}">
+                                </div>
+                            </div>
 
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                <div>
-                                    <label class="block text-xs font-semibold text-bol-muted mb-1">Nome do Cliente *</label>
-                                    <input type="text" value="${appState.calc.clientName}" oninput="updateCalcState('clientName', this.value)"
-                                        placeholder="Nome da loja ou cliente"
-                                        class="w-full bg-bol-black border border-bol-border rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-bol-cyan">
+                            <!-- Miniatura + Arquivo de Produção -->
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div class="bg-bol-black/70 border border-bol-border rounded-xl p-3 space-y-2">
+                                    <div class="flex items-center justify-between">
+                                        <span class="text-xs font-bold text-bol-gold flex items-center gap-1.5">
+                                            <i data-lucide="image" class="w-4 h-4"></i>
+                                            Foto / Miniatura
+                                        </span>
+                                        ${c.artPreview ? `<button type="button" onclick="clearCalcArtPreview()" class="text-[11px] text-rose-400 hover:underline">Limpar</button>` : ''}
+                                    </div>
+                                    <div class="flex items-center gap-3">
+                                        <img src="${c.artPreview || (selectedProd ? selectedProd.image : 'https://placehold.co/100x100/171c28/0099FF?text=ARTE')}"
+                                            alt="Miniatura da arte" ${c.artPreview ? 'onclick="openImageViewer(this.src)"' : ''}
+                                            class="w-16 h-16 rounded-xl object-cover border border-bol-border bg-bol-card shrink-0 ${c.artPreview ? 'cursor-zoom-in' : ''}">
+                                        <div class="flex flex-col gap-1.5 flex-1 min-w-0">
+                                            <label class="only-touch items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-bol-gold/15 hover:bg-bol-gold/25 border border-bol-gold/40 text-xs font-bold text-bol-gold cursor-pointer transition">
+                                                <i data-lucide="camera" class="w-3.5 h-3.5"></i>
+                                                <span>Câmera</span>
+                                                <input type="file" accept="image/*" capture="environment" onchange="handleCalcCameraPhoto(event)" class="hidden">
+                                            </label>
+                                            <label class="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-bol-card hover:bg-bol-hover border border-bol-border text-xs font-bold text-white cursor-pointer transition">
+                                                <i data-lucide="upload" class="w-3.5 h-3.5 text-bol-gold"></i>
+                                                <span>Galeria</span>
+                                                <input type="file" accept="image/*" onchange="handleCalcPhotoUpload(event)" class="hidden">
+                                            </label>
+                                        </div>
+                                    </div>
+                                    <p class="text-[10px] text-bol-muted leading-tight">Vai na Ordem, no Romaneio e na prévia da bobina.</p>
                                 </div>
-                                <div>
-                                    <label class="block text-xs font-semibold text-bol-muted mb-1">WhatsApp para Envio</label>
-                                    <input type="tel" value="${appState.calc.clientPhone}" oninput="updateCalcState('clientPhone', this.value)"
-                                        placeholder="(11) 99999-9999"
-                                        class="w-full bg-bol-black border border-bol-border rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-bol-cyan">
+
+                                <div class="bg-bol-black/70 border border-bol-border rounded-xl p-3 space-y-2">
+                                    <div class="flex items-center justify-between">
+                                        <span class="text-xs font-bold text-bol-cyan flex items-center gap-1.5">
+                                            <i data-lucide="file-code" class="w-4 h-4"></i>
+                                            Arquivo de Produção
+                                        </span>
+                                        ${c.artFileData ? `<span class="text-[10px] text-emerald-400 font-bold">✓ Anexado</span>` : ''}
+                                    </div>
+                                    <input type="text" value="${escAttr(c.artFile)}" oninput="updateCalcState('artFile', this.value)"
+                                        placeholder="ex: logo_58cm.tiff"
+                                        class="w-full bg-bol-surface border border-bol-border rounded-lg px-3 py-1.5 text-xs font-mono text-white focus:outline-none focus:border-bol-cyan">
+                                    <label class="inline-flex w-full items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-bol-cyan/20 hover:bg-bol-cyan/30 border border-bol-cyan/40 text-xs font-bold text-bol-cyan cursor-pointer transition">
+                                        <i data-lucide="paperclip" class="w-3.5 h-3.5"></i>
+                                        <span>Anexar Arquivo</span>
+                                        <input type="file" accept=".tiff,.tif,.pdf,.dxf,.ai,.cdr,.png,.jpg,.jpeg" onchange="handleCalcProductionFileAttach(event)" class="hidden">
+                                    </label>
+                                    <p class="text-[10px] font-mono text-bol-muted">.TIFF .PDF .DXF .AI .CDR</p>
                                 </div>
                             </div>
                         </div>
 
-                        <!-- Bloco 2: Produto, Técnica, Foto & Arquivo -->
-                        <div class="bg-bol-surface border border-bol-border rounded-2xl p-5 space-y-4">
+                        <!-- 2. Medidas e Quantidade -->
+                        <div class="bg-bol-surface border border-bol-border rounded-2xl p-4 sm:p-5 space-y-4">
                             <div class="flex items-center justify-between">
                                 <h3 class="text-sm font-bold text-white flex items-center gap-2">
-                                    <i data-lucide="image-plus" class="w-5 h-5 text-bol-cyan"></i>
-                                    2. Produto, Técnica, Foto da Arte & Arquivo de Produção
+                                    <i data-lucide="ruler" class="w-4 h-4 text-bol-gold"></i>
+                                    Medidas e Quantidade
                                 </h3>
-                                <button type="button" onclick="openProductModal()" class="text-xs font-semibold text-bol-gold hover:underline">
-                                    + Cadastrar Produto
-                                </button>
+                                <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">Cálculo instantâneo</span>
                             </div>
 
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div class="grid grid-cols-3 gap-2.5 sm:gap-3">
                                 <div>
-                                    <label class="block text-xs font-semibold text-bol-muted mb-1">Produto do Catálogo</label>
-                                    <select onchange="onSelectCalcProduct(this.value)"
-                                        class="w-full bg-bol-black border border-bol-border rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-bol-cyan">
+                                    <label class="block text-[11px] font-bold text-bol-muted mb-1 text-center">Largura (cm)</label>
+                                    <input type="text" inputmode="decimal" data-num="dec" autocomplete="off" value="${escAttr(c.artWidth)}" oninput="updateCalcState('artWidth', this.value)"
+                                        class="w-full px-2 py-3 text-xl font-extrabold text-center text-white bg-bol-black border-2 border-bol-border rounded-xl focus:outline-none focus:border-bol-cyan">
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-bold text-bol-muted mb-1 text-center">Altura (cm)</label>
+                                    <input type="text" inputmode="decimal" data-num="dec" autocomplete="off" value="${escAttr(c.artHeight)}" oninput="updateCalcState('artHeight', this.value)"
+                                        class="w-full px-2 py-3 text-xl font-extrabold text-center text-white bg-bol-black border-2 border-bol-border rounded-xl focus:outline-none focus:border-bol-cyan">
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-bold text-bol-gold mb-1 text-center">Qtd (un)</label>
+                                    <input type="text" inputmode="numeric" data-num="int" autocomplete="off" value="${escAttr(c.quantity)}" oninput="updateCalcState('quantity', this.value)"
+                                        class="w-full px-2 py-3 text-xl font-extrabold text-center text-bol-gold bg-bol-black border-2 border-bol-gold/60 rounded-xl focus:outline-none focus:border-bol-gold">
+                                </div>
+                            </div>
+
+                            <div>
+                                <span class="block text-[10px] font-bold uppercase tracking-wider text-bol-muted mb-1.5">Tamanhos rápidos</span>
+                                <div class="flex flex-wrap gap-1.5">
+                                    ${CALC_PRESETS.map(([name, w, h]) => `
+                                        <button type="button" onclick="applyQuickDimension(${w}, ${h}, '${name}')" class="px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-bol-card hover:bg-bol-hover border border-bol-border text-slate-200 transition active:scale-95">${name}</button>
+                                    `).join('')}
+                                </div>
+                            </div>
+
+                            <div class="pt-3 border-t border-bol-border flex items-center justify-between gap-3">
+                                <div class="flex items-center gap-2">
+                                    <div class="w-8 h-8 rounded-lg bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
+                                        <i data-lucide="rotate-cw" class="w-4 h-4"></i>
+                                    </div>
+                                    <div>
+                                        <div class="text-xs font-bold text-white">Auto-rotação 90°</div>
+                                        <div class="text-[10px] text-bol-muted">Escolhe a orientação que gasta menos metro</div>
+                                    </div>
+                                </div>
+                                <label class="relative inline-flex items-center cursor-pointer shrink-0">
+                                    <input type="checkbox" ${c.autoRotate ? 'checked' : ''} onchange="setCalcConfig('autoRotate', this.checked)" class="sr-only peer">
+                                    <div class="w-11 h-6 bg-bol-border rounded-full peer-checked:bg-bol-cyan after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full"></div>
+                                </label>
+                            </div>
+                        </div>
+
+                        <!-- 3. Bobina, Produto & Preços (recolhível) -->
+                        <div class="bg-bol-surface border border-bol-border rounded-2xl overflow-hidden">
+                            <button type="button" onclick="toggleCalcPanel('showCfg')" class="w-full px-4 sm:px-5 py-3.5 flex items-center justify-between gap-2 text-left hover:bg-bol-hover/40 transition">
+                                <span class="text-sm font-bold text-white flex items-center gap-2">
+                                    <i data-lucide="settings-2" class="w-4 h-4 text-bol-muted"></i>
+                                    Bobina, Produto & Preços
+                                </span>
+                                <span class="flex items-center gap-2 min-w-0">
+                                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-bol-card text-bol-muted border border-bol-border truncate">${fmtCalcNum(m.rollW, 0)} cm • Esp. ${fmtCalcNum(m.gapX, 1)}${c.useCustomPrice ? ' • Especial' : ''}</span>
+                                    <i data-lucide="chevron-down" class="w-4 h-4 text-bol-muted shrink-0 transition-transform ${c.showCfg ? 'rotate-180' : ''}"></i>
+                                </span>
+                            </button>
+
+                            <div class="${c.showCfg ? '' : 'hidden'} px-4 sm:px-5 pb-4 pt-3 border-t border-bol-border space-y-4">
+                                <div>
+                                    <div class="flex items-center justify-between mb-1">
+                                        <label class="block text-[11px] font-semibold text-bol-muted">Produto do Catálogo</label>
+                                        <button type="button" onclick="openProductModal()" class="text-[11px] font-semibold text-bol-gold hover:underline">+ Cadastrar Produto</button>
+                                    </div>
+                                    <select onchange="onSelectCalcProduct(this.value)" class="${inputCls} !text-xs">
                                         <option value="">-- Modo Livre / Personalizado --</option>
                                         ${appState.products.map(p => `
-                                            <option value="${p.id}" ${appState.calc.selectedProductId === p.id ? 'selected' : ''}>
+                                            <option value="${p.id}" ${c.selectedProductId === p.id ? 'selected' : ''}>
                                                 [${p.sku}] ${p.name} — ${formatCurrency(p.price)}/${p.billingType === 'unit' ? 'un' : 'm'}
                                             </option>
                                         `).join('')}
                                     </select>
                                 </div>
 
-                                <div>
-                                    <label class="block text-xs font-semibold text-bol-muted mb-1">Técnica Industrial</label>
-                                    <select onchange="onChangeCalcTechnique(this.value)"
-                                        class="w-full bg-bol-black border border-bol-border rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-bol-cyan">
-                                        ${TECHNIQUES.map(t => `<option value="${t.id}" ${appState.calc.technique === t.id ? 'selected' : ''}>${t.label}</option>`).join('')}
-                                    </select>
-                                </div>
-                            </div>
-
-                            <!-- Upload Duplo -->
-                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
-                                <div class="bg-bol-black/70 border border-bol-border rounded-xl p-3.5 space-y-2.5">
-                                    <div class="flex items-center justify-between">
-                                        <span class="text-xs font-bold text-bol-gold flex items-center gap-1.5">
-                                            <i data-lucide="image" class="w-4 h-4"></i>
-                                            Foto / Miniatura da Arte
-                                        </span>
-                                        ${appState.calc.artPreview ? `
-                                            <button type="button" onclick="clearCalcArtPreview()" class="text-[11px] text-rose-400 hover:underline">Limpar</button>
-                                        ` : ''}
+                                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                                    <div>
+                                        <label class="block text-[10px] font-bold uppercase text-bol-muted mb-1">Bobina (cm)</label>
+                                        <input type="text" inputmode="decimal" data-num="dec" autocomplete="off" value="${escAttr(c.rollWidth)}" oninput="updateCalcState('rollWidth', this.value)" class="${smallNumCls}">
                                     </div>
-
-                                    <div class="flex items-center gap-3">
-                                        <img src="${appState.calc.artPreview || (selectedProd ? selectedProd.image : 'https://placehold.co/100x100/171c28/0099FF?text=ARTE')}"
-                                            alt="Preview Arte"
-                                            class="w-16 h-16 rounded-xl object-cover border border-bol-border bg-bol-card shrink-0">
-                                        <div class="space-y-1.5 flex-1">
-                                            <p class="text-[11px] text-bol-muted leading-tight">
-                                                Exibida na Ordem de Pedido e no Romaneio 2 Vias A4.
-                                            </p>
-                                            <div class="flex flex-wrap gap-2">
-                                                <label class="only-touch items-center gap-1.5 px-3 py-1.5 rounded-lg bg-bol-gold/15 hover:bg-bol-gold/25 border border-bol-gold/40 text-xs font-bold text-bol-gold cursor-pointer transition">
-                                                    <i data-lucide="camera" class="w-3.5 h-3.5"></i>
-                                                    <span>Tirar Foto</span>
-                                                    <input type="file" accept="image/*" capture="environment" onchange="handleCalcCameraPhoto(event)" class="hidden">
-                                                </label>
-                                                <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-bol-card hover:bg-bol-hover border border-bol-border text-xs font-bold text-white cursor-pointer transition">
-                                                    <i data-lucide="upload" class="w-3.5 h-3.5 text-bol-gold"></i>
-                                                    <span>Selecionar Foto</span>
-                                                    <input type="file" accept="image/*" onchange="handleCalcPhotoUpload(event)" class="hidden">
-                                                </label>
-                                            </div>
-                                        </div>
+                                    <div>
+                                        <label class="block text-[10px] font-bold uppercase text-bol-muted mb-1">Margem (cm)</label>
+                                        <input type="text" inputmode="decimal" data-num="dec" autocomplete="off" value="${escAttr(c.marginCm)}" oninput="updateCalcState('marginCm', this.value)" class="${smallNumCls}">
                                     </div>
-                                </div>
-
-                                <div class="bg-bol-black/70 border border-bol-border rounded-xl p-3.5 space-y-2.5">
-                                    <div class="flex items-center justify-between">
-                                        <span class="text-xs font-bold text-bol-cyan flex items-center gap-1.5">
-                                            <i data-lucide="file-code" class="w-4 h-4"></i>
-                                            Arquivo de Produção
-                                        </span>
-                                        <span class="text-[10px] font-mono text-bol-muted">.TIFF .PDF .DXF .AI .CDR</span>
+                                    <div>
+                                        <label class="block text-[10px] font-bold uppercase text-bol-muted mb-1">Espaço X (cm)</label>
+                                        <input type="text" inputmode="decimal" data-num="dec" autocomplete="off" value="${escAttr(c.spacingCm)}" oninput="updateCalcState('spacingCm', this.value)" class="${smallNumCls}">
                                     </div>
-
-                                    <input type="text" value="${appState.calc.artFile}" oninput="updateCalcState('artFile', this.value)"
-                                        placeholder="Nome do arquivo (ex: logo_58cm.tiff)"
-                                        class="w-full bg-bol-surface border border-bol-border rounded-lg px-3 py-1.5 text-xs font-mono text-white focus:outline-none focus:border-bol-cyan">
-
-                                    <div class="flex items-center justify-between gap-2">
-                                        <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-bol-cyan/20 hover:bg-bol-cyan/30 border border-bol-cyan/40 text-xs font-bold text-bol-cyan cursor-pointer transition">
-                                            <i data-lucide="paperclip" class="w-3.5 h-3.5"></i>
-                                            <span>Anexar Arquivo</span>
-                                            <input type="file" accept=".tiff,.tif,.pdf,.dxf,.ai,.cdr,.png,.jpg,.jpeg" onchange="handleCalcProductionFileAttach(event)" class="hidden">
-                                        </label>
-                                        ${appState.calc.artFileData ? `<span class="text-[10px] text-emerald-400 font-bold">✓ Binário anexado</span>` : ''}
+                                    <div>
+                                        <label class="block text-[10px] font-bold uppercase text-bol-muted mb-1">Espaço Y (cm)</label>
+                                        <input type="text" inputmode="decimal" data-num="dec" autocomplete="off" value="${escAttr(c.gapYCm)}" oninput="updateCalcState('gapYCm', this.value)" class="${smallNumCls}">
                                     </div>
-                                </div>
-                            </div>
-
-                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                                <div>
-                                    <label class="block text-xs font-semibold text-bol-muted mb-1">Setor Fabril</label>
-                                    <select onchange="onChangeCalcSector(this.value)"
-                                        class="w-full bg-bol-black border border-bol-border rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-bol-cyan">
-                                        ${SECTORS_CONFIG.map(s => `<option value="${s.id}" ${appState.calc.sector === s.id ? 'selected' : ''}>${s.id}</option>`).join('')}
-                                    </select>
-                                </div>
-
-                                <div>
-                                    <label class="block text-xs font-semibold text-bol-muted mb-1">Responsável / Vendedor</label>
-                                    <select onchange="updateCalcState('operator', this.value)"
-                                        class="w-full bg-bol-black border border-bol-border rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-bol-cyan">
-                                        ${ALL_STAFF_LIST.map(person => `<option value="${person}" ${appState.calc.operator === person ? 'selected' : ''}>${person}</option>`).join('')}
-                                    </select>
-                                </div>
-
-                                <div>
-                                    <label class="block text-xs font-semibold text-bol-muted mb-1">Status Financeiro</label>
-                                    <select onchange="updateCalcState('payStatus', this.value)"
-                                        class="w-full bg-bol-black border border-bol-border rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-bol-cyan">
-                                        <option value="Pendente" ${appState.calc.payStatus === 'Pendente' ? 'selected' : ''}>Pendente (A Receber)</option>
-                                        <option value="Pago" ${appState.calc.payStatus === 'Pago' ? 'selected' : ''}>Pago (Confirmado)</option>
-                                    </select>
-                                </div>
-                            </div>
-
-                            <div class="flex flex-wrap items-center justify-between gap-3 bg-bol-black/60 border border-bol-border rounded-xl px-3.5 py-2.5 text-xs">
-                                <label class="inline-flex items-center gap-2 cursor-pointer font-bold text-slate-200">
-                                    <input type="checkbox" ${appState.calc.autoDeductStock ? 'checked' : ''}
-                                        onchange="updateCalcState('autoDeductStock', this.checked)"
-                                        class="rounded border-bol-border bg-bol-black text-bol-cyan focus:ring-0">
-                                    <span>Baixar estoque do produto automaticamente</span>
-                                </label>
-
-                                <label class="inline-flex items-center gap-2 cursor-pointer font-bold text-bol-cyan">
-                                    <input type="checkbox" ${appState.calc.autoCreateTask ? 'checked' : ''}
-                                        onchange="updateCalcState('autoCreateTask', this.checked)"
-                                        class="rounded border-bol-border bg-bol-black text-bol-cyan focus:ring-0">
-                                    <span>Criar Tarefa no Setor (${appState.calc.sector})</span>
-                                </label>
-                            </div>
-                        </div>
-
-                        <!-- Bloco 3: Presets Rápidos, Dimensões (cm), Espaçamento (cm) & Quantidade -->
-                        <div class="bg-bol-surface border border-bol-border rounded-2xl p-5 space-y-4">
-                            <div class="flex flex-wrap items-center justify-between gap-2">
-                                <h3 class="text-sm font-bold text-white flex items-center gap-2">
-                                    <i data-lucide="ruler" class="w-5 h-5 text-bol-gold"></i>
-                                    3. Medidas da Arte (cm), Espaço (cm) & Quantidade
-                                </h3>
-
-                                <div class="flex flex-wrap gap-1.5">
-                                    <button type="button" onclick="applyQuickDimension(8, 8)" class="px-2.5 py-1 rounded-lg bg-bol-card hover:bg-bol-hover border border-bol-border text-[11px] font-semibold text-slate-200 transition">
-                                        Escudo 8x8cm
-                                    </button>
-                                    <button type="button" onclick="applyQuickDimension(10, 10)" class="px-2.5 py-1 rounded-lg bg-bol-card hover:bg-bol-hover border border-bol-border text-[11px] font-semibold text-slate-200 transition">
-                                        Peito 10x10cm
-                                    </button>
-                                    <button type="button" onclick="applyQuickDimension(21, 29.7)" class="px-2.5 py-1 rounded-lg bg-bol-card hover:bg-bol-hover border border-bol-border text-[11px] font-semibold text-slate-200 transition">
-                                        A4 21x29.7cm
-                                    </button>
-                                    <button type="button" onclick="applyQuickDimension(28, 38)" class="px-2.5 py-1 rounded-lg bg-bol-card hover:bg-bol-hover border border-bol-border text-[11px] font-semibold text-slate-200 transition">
-                                        Costas 28x38cm
-                                    </button>
-                                    <button type="button" onclick="applyQuickDimension(29.7, 42)" class="px-2.5 py-1 rounded-lg bg-bol-card hover:bg-bol-hover border border-bol-border text-[11px] font-semibold text-slate-200 transition">
-                                        A3 29.7x42cm
-                                    </button>
-                                </div>
-                            </div>
-
-                            <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                                <div>
-                                    <label class="block text-xs font-semibold text-bol-muted mb-1">Largura (cm)</label>
-                                    <input type="text" inputmode="decimal" data-num="dec" autocomplete="off" step="0.1" min="0.5" max="58" value="${appState.calc.artWidth}"
-                                        oninput="updateCalcState('artWidth', this.value)"
-                                        class="w-full bg-bol-black border border-bol-border rounded-xl px-3.5 py-2.5 text-base font-bold text-white focus:outline-none focus:border-bol-cyan">
-                                </div>
-                                <div>
-                                    <label class="block text-xs font-semibold text-bol-muted mb-1">Altura (cm)</label>
-                                    <input type="text" inputmode="decimal" data-num="dec" autocomplete="off" step="0.1" min="0.5" value="${appState.calc.artHeight}"
-                                        oninput="updateCalcState('artHeight', this.value)"
-                                        class="w-full bg-bol-black border border-bol-border rounded-xl px-3.5 py-2.5 text-base font-bold text-white focus:outline-none focus:border-bol-cyan">
-                                </div>
-                                <div>
-                                    <label class="block text-xs font-semibold text-bol-muted mb-1">Espaçamento (cm)</label>
-                                    <input type="text" inputmode="decimal" data-num="dec" autocomplete="off" step="0.1" min="0" value="${appState.calc.spacingCm}"
-                                        oninput="updateCalcState('spacingCm', this.value)"
-                                        class="w-full bg-bol-black border border-bol-border rounded-xl px-3.5 py-2.5 text-base font-bold text-white focus:outline-none focus:border-bol-cyan">
-                                </div>
-                                <div>
-                                    <label class="block text-xs font-semibold text-bol-gold mb-1">Qtd de Peças</label>
-                                    <input type="text" inputmode="numeric" data-num="int" autocomplete="off" min="1" value="${appState.calc.quantity}"
-                                        oninput="updateCalcState('quantity', this.value)"
-                                        class="w-full bg-bol-black border border-bol-gold rounded-xl px-3.5 py-2.5 text-base font-extrabold text-bol-gold focus:outline-none">
-                                </div>
-                            </div>
-
-                            ${m.exceedsWidth ? `
-                                <div class="bg-rose-500/15 border border-rose-500/40 rounded-xl p-3 text-xs text-rose-300 flex items-center gap-2">
-                                    <i data-lucide="alert-triangle" class="w-4 h-4 shrink-0"></i>
-                                    <span>A largura informada (${m.w}cm) excede a boca útil de <strong>58cm</strong> da bobina! Gire a arte ou reduza a largura.</span>
-                                </div>
-                            ` : ''}
-                        </div>
-
-                        <!-- Bloco 4: Aplicação nas peças do cliente -->
-                        ${renderCalcApplicationBlock()}
-                    </div>
-
-                    <!-- COLUNA DIREITA (5 cols) -->
-                    <div class="xl:col-span-5 space-y-5">
-                        <div class="bg-gradient-to-b from-bol-surface to-bol-sidebar border border-bol-cyan/40 rounded-2xl p-6 shadow-2xl space-y-5 sticky top-24">
-                            <div class="flex items-center justify-between border-b border-bol-border pb-4">
-                                <div>
-                                    <span class="text-[11px] font-bold uppercase tracking-wider text-bol-cyan">
-                                        ${m.isUnitBilling ? 'Cobrança por Unidade / Peça' : 'Simulação Bobina 58cm'}
-                                    </span>
-                                    <h3 class="text-lg font-extrabold text-white mt-0.5">Aproveitamento & Orçamento</h3>
-                                </div>
-                                <div class="text-right">
-                                    <span class="text-xs text-bol-muted">${m.isUnitBilling ? 'Quantidade Total' : 'Metragem Total'}</span>
-                                    <div class="text-2xl font-black text-bol-gold">
-                                        ${m.isUnitBilling ? `${m.qty} unid.` : formatMeters(m.meters)}
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- VISUALIZAÇÃO ESQUEMÁTICA DA BOBINA DE 58CM -->
-                            <div class="bg-bol-black border border-bol-border rounded-xl p-4 space-y-2.5">
-                                <div class="flex items-center justify-between text-xs">
-                                    <span class="font-semibold text-slate-300">Boca Útil Bobina: <strong>58,0 cm</strong></span>
-                                    <span class="text-emerald-400 font-bold">Aproveitamento: ${m.efficiencyPct}% (${m.usedWidthCm}cm)</span>
-                                </div>
-
-                                <div class="flex justify-between text-[10px] text-bol-muted font-mono px-1">
-                                    <span>0cm</span>
-                                    <span>14.5cm</span>
-                                    <span>29cm</span>
-                                    <span>43.5cm</span>
-                                    <span>58cm</span>
-                                </div>
-
-                                <div class="w-full h-16 bg-bol-card/80 border-2 border-dashed border-bol-border rounded-lg p-1.5 flex items-center gap-1 overflow-hidden relative">
-                                    ${Array.from({ length: Math.min(14, m.perRow) }).map((_, idx) => {
-                                        const widthPct = Math.min(100, (m.w / COMPANY.rollWidthCm) * 100);
-                                        return `
-                                            <div style="width: ${widthPct}%;"
-                                                class="h-full bg-bol-cyan/25 border border-bol-cyan rounded flex flex-col items-center justify-center text-[10px] font-bold text-white shrink-0">
-                                                <span>#${idx + 1}</span>
-                                                <span class="text-[9px] text-bol-cyan">${m.w}cm</span>
-                                            </div>
-                                        `;
-                                    }).join('')}
-                                </div>
-
-                                <div class="flex items-center justify-between text-xs pt-1 text-bol-muted">
-                                    <span>Cabem <strong class="text-white">${m.perRow} pçs/linha</strong> (${m.rows} linhas)</span>
-                                    <span>Metragem: <strong class="text-white">${formatMeters(m.meters)}</strong> (esp. ${m.gapCm}cm)</span>
-                                </div>
-                            </div>
-
-                            <!-- Tabela Escalonada 58cm ou Valor Especial -->
-                            <div class="bg-bol-black/60 border border-bol-border rounded-xl p-4 space-y-3">
-                                <div class="flex items-center justify-between">
-                                    <span class="text-xs font-bold text-white">
-                                        ${m.isUnitBilling ? 'Cobrança por Unidade / Peça' : (m.useTiered ? 'Tabela Escalonada (Bobina 58cm)' : 'Tarifa Fixa do Produto (Metro)')}
-                                    </span>
-                                    <label class="inline-flex items-center gap-2 cursor-pointer text-xs font-bold text-bol-gold">
-                                        <input type="checkbox" ${appState.calc.useCustomPrice ? 'checked' : ''}
-                                            onchange="toggleCalcCustomPrice(this.checked)"
-                                            class="rounded border-bol-border bg-bol-black text-bol-gold focus:ring-0">
-                                        <span>Valor Especial</span>
-                                    </label>
                                 </div>
 
                                 ${m.useTiered ? `
-                                    <div class="grid grid-cols-4 gap-1.5 text-center text-[11px]">
-                                        <div class="p-2 rounded-lg border ${!appState.calc.useCustomPrice && m.meters < 10 ? 'bg-bol-cyan/20 border-bol-cyan text-white font-bold' : 'bg-bol-card border-bol-border text-bol-muted'}">
-                                            1–9m<br><strong>R$ 60/m</strong>
+                                    <div class="space-y-2">
+                                        <div class="flex items-center justify-between">
+                                            <span class="text-[11px] font-bold text-bol-muted uppercase">Tabela Escalonada (R$/m)</span>
+                                            <span class="text-[10px] text-bol-muted">Aplicada automaticamente</span>
                                         </div>
-                                        <div class="p-2 rounded-lg border ${!appState.calc.useCustomPrice && m.meters >= 10 && m.meters < 50 ? 'bg-bol-cyan/20 border-bol-cyan text-white font-bold' : 'bg-bol-card border-bol-border text-bol-muted'}">
-                                            10–49m<br><strong>R$ 50/m</strong>
-                                        </div>
-                                        <div class="p-2 rounded-lg border ${!appState.calc.useCustomPrice && m.meters >= 50 && m.meters < 100 ? 'bg-bol-cyan/20 border-bol-cyan text-white font-bold' : 'bg-bol-card border-bol-border text-bol-muted'}">
-                                            50–99m<br><strong>R$ 45/m</strong>
-                                        </div>
-                                        <div class="p-2 rounded-lg border ${!appState.calc.useCustomPrice && m.meters >= 100 ? 'bg-bol-cyan/20 border-bol-cyan text-white font-bold' : 'bg-bol-card border-bol-border text-bol-muted'}">
-                                            100m+<br><strong>R$ 40/m</strong>
+                                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-[11px]">
+                                            ${tiers.map(([label, price, on]) => `
+                                                <div class="p-2 rounded-xl ${tierCls(noManual && on)}">
+                                                    <div class="font-semibold">${label}</div>
+                                                    <div class="font-extrabold mt-0.5">${formatCurrency(price)}</div>
+                                                </div>
+                                            `).join('')}
                                         </div>
                                     </div>
-                                ` : ''}
+                                ` : `
+                                    <div class="text-[11px] text-bol-muted">${m.isUnitBilling ? 'Produto cobrado por unidade' : 'Tarifa fixa do produto'}: <strong class="text-white">${formatCurrency(m.productBasePrice)}/${unitLabel}</strong></div>
+                                `}
 
-                                ${appState.calc.useCustomPrice ? `
-                                    <div class="flex items-center justify-between gap-3 pt-1">
-                                        <span class="text-xs font-semibold text-bol-gold">Valor Especial Aplicado (R$/${m.isUnitBilling ? 'un' : 'm'}):</span>
-                                        <input type="text" inputmode="decimal" data-num="dec" autocomplete="off" step="0.10" min="0.10" value="${appState.calc.customPricePerMeter}"
-                                            oninput="updateCalcState('customPricePerMeter', this.value)"
-                                            class="w-32 bg-bol-black border border-bol-gold rounded-xl px-3 py-1.5 text-right text-sm font-extrabold text-white">
-                                    </div>
-                                ` : ''}
-
-                                <div class="pt-3 border-t border-bol-border flex items-center justify-between">
-                                    <div>
-                                        <div class="text-xs text-bol-muted">Tarifa Aplicada</div>
-                                        <div class="text-base font-bold text-white">${formatCurrency(m.finalPricePerMeter)} / ${m.isUnitBilling ? 'unidade' : 'metro'}</div>
-                                    </div>
-                                    <div class="text-right">
-                                        <div class="text-xs text-bol-gold font-bold">VALOR TOTAL</div>
-                                        <div class="text-3xl font-black text-emerald-400">${formatCurrency(m.totalValue)}</div>
-                                    </div>
+                                <div class="space-y-2">
+                                    <label class="inline-flex items-center gap-2 cursor-pointer text-xs font-bold text-bol-gold">
+                                        <input type="checkbox" ${c.useCustomPrice ? 'checked' : ''} onchange="toggleCalcCustomPrice(this.checked)" class="rounded border-bol-border bg-bol-black text-bol-gold focus:ring-0">
+                                        <span>Preço Manual / Especial (R$/${unitLabel})</span>
+                                    </label>
+                                    ${c.useCustomPrice ? `
+                                        <input type="text" inputmode="decimal" data-num="dec" autocomplete="off" value="${escAttr(c.customPricePerMeter)}" oninput="updateCalcState('customPricePerMeter', this.value)"
+                                            class="w-full bg-bol-black border border-bol-gold rounded-xl px-3 py-2 text-sm font-extrabold text-white focus:outline-none">
+                                    ` : ''}
                                 </div>
                             </div>
+                        </div>
 
-                            <!-- Botões de Ação Final -->
-                            <div class="space-y-2.5">
-                                <button type="button" onclick="saveOrderFromCalculator()"
-                                    class="w-full py-3.5 px-4 rounded-xl bg-bol-cyan hover:bg-bol-cyanHover text-white font-extrabold text-sm shadow-lg shadow-bol-cyan/25 flex items-center justify-center gap-2 transition">
-                                    <i data-lucide="save" class="w-4 h-4"></i>
-                                    <span>Salvar Ordem de Pedido</span>
-                                </button>
+                        <!-- 4. Produção (recolhível) -->
+                        <div class="bg-bol-surface border border-bol-border rounded-2xl overflow-hidden">
+                            <button type="button" onclick="toggleCalcPanel('showOrderOpts')" class="w-full px-4 sm:px-5 py-3.5 flex items-center justify-between gap-2 text-left hover:bg-bol-hover/40 transition">
+                                <span class="text-sm font-bold text-white flex items-center gap-2">
+                                    <i data-lucide="factory" class="w-4 h-4 text-bol-muted"></i>
+                                    Produção
+                                </span>
+                                <span class="flex items-center gap-2 min-w-0">
+                                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-bol-card text-bol-muted border border-bol-border truncate">${escAttr(c.technique)} • ${escAttr(c.operator)}</span>
+                                    <i data-lucide="chevron-down" class="w-4 h-4 text-bol-muted shrink-0 transition-transform ${c.showOrderOpts ? 'rotate-180' : ''}"></i>
+                                </span>
+                            </button>
 
-                                <div class="grid grid-cols-2 gap-2.5">
-                                    <button type="button" onclick="copyCalculatorQuote()"
-                                        class="py-2.5 px-3 rounded-xl bg-bol-card hover:bg-bol-hover border border-bol-border text-white font-bold text-xs flex items-center justify-center gap-1.5 transition">
-                                        <i data-lucide="copy" class="w-4 h-4 text-bol-gold"></i>
-                                        <span>Copiar Orçamento</span>
-                                    </button>
-                                    <button type="button" onclick="sendCalculatorWhatsApp()"
-                                        class="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition">
-                                        <i data-lucide="message-circle" class="w-4 h-4"></i>
-                                        <span>Enviar WhatsApp</span>
-                                    </button>
+                            <div class="${c.showOrderOpts ? '' : 'hidden'} px-4 sm:px-5 pb-4 pt-3 border-t border-bol-border space-y-3">
+                                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                    <div>
+                                        <label class="block text-[11px] font-semibold text-bol-muted mb-1">Técnica</label>
+                                        <select onchange="onChangeCalcTechnique(this.value)" class="${inputCls} !text-xs !py-2">
+                                            ${TECHNIQUES.map(t => `<option value="${t.id}" ${c.technique === t.id ? 'selected' : ''}>${t.label}</option>`).join('')}
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label class="block text-[11px] font-semibold text-bol-muted mb-1">Setor</label>
+                                        <select onchange="onChangeCalcSector(this.value)" class="${inputCls} !text-xs !py-2">
+                                            ${SECTORS_CONFIG.map(s => `<option value="${s.id}" ${c.sector === s.id ? 'selected' : ''}>${s.id}</option>`).join('')}
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label class="block text-[11px] font-semibold text-bol-muted mb-1">Responsável</label>
+                                        <select onchange="updateCalcState('operator', this.value)" class="${inputCls} !text-xs !py-2">
+                                            ${ALL_STAFF_LIST.map(person => `<option value="${person}" ${c.operator === person ? 'selected' : ''}>${person}</option>`).join('')}
+                                        </select>
+                                    </div>
                                 </div>
+                                <div class="flex flex-col sm:flex-row sm:flex-wrap gap-2 sm:gap-4 text-xs">
+                                    <label class="inline-flex items-center gap-2 cursor-pointer font-bold text-slate-200">
+                                        <input type="checkbox" ${c.autoDeductStock ? 'checked' : ''} onchange="updateCalcState('autoDeductStock', this.checked)" class="rounded border-bol-border bg-bol-black text-bol-cyan focus:ring-0">
+                                        <span>Baixar estoque do produto</span>
+                                    </label>
+                                    <label class="inline-flex items-center gap-2 cursor-pointer font-bold text-bol-cyan">
+                                        <input type="checkbox" ${c.autoCreateTask ? 'checked' : ''} onchange="updateCalcState('autoCreateTask', this.checked)" class="rounded border-bol-border bg-bol-black text-bol-cyan focus:ring-0">
+                                        <span>Criar tarefa no setor</span>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+
+                        ${renderCalcApplicationBlock()}
+                    </div>
+
+                    <!-- ==================== COLUNA DIREITA: RESULTADO & PRÉVIA ==================== -->
+                    <div class="xl:col-span-7 space-y-4">
+                        ${m.exceedsWidth ? `
+                            <div class="bg-rose-500/15 border border-rose-500/40 text-rose-300 rounded-2xl p-4 text-sm font-semibold flex items-center gap-2.5">
+                                <i data-lucide="alert-triangle" class="w-5 h-5 shrink-0"></i>
+                                <span>O desenho (${fmtCalcNum(m.w)}×${fmtCalcNum(m.h)} cm) não cabe na largura útil da bobina (${fmtCalcNum(m.usableW)} cm).</span>
+                            </div>
+                        ` : ''}
+
+                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                            <div class="col-span-2 bg-gradient-to-br from-emerald-600 to-teal-700 text-white rounded-2xl p-4 border border-emerald-500/50">
+                                <div class="flex items-center justify-between gap-2 text-emerald-100">
+                                    <span class="text-[11px] font-bold uppercase tracking-wide">Valor Total do Pedido</span>
+                                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/15 text-white whitespace-nowrap">${formatCurrency(m.finalPricePerMeter)}/${unitLabel}</span>
+                                </div>
+                                <p class="text-3xl sm:text-4xl font-black tracking-tight mt-1">${formatCurrency(m.totalValue)}</p>
+                                <p class="text-[11px] text-emerald-100 mt-1">${!m.ok ? 'Preencha as medidas'
+                                    : m.isUnitBilling ? `${m.qty} un × ${formatCurrency(m.finalPricePerMeter)}`
+                                    : `${fmtCalcNum(m.meters, 2)} m × ${formatCurrency(m.finalPricePerMeter)}/m${c.useCustomPrice ? ' (especial)' : m.useTiered ? ' (tabela)' : ''}`}</p>
+                            </div>
+
+                            <div class="bg-bol-surface border border-bol-border rounded-2xl p-4 flex flex-col justify-between">
+                                <div class="flex items-center justify-between text-bol-muted">
+                                    <span class="text-[10px] font-bold uppercase tracking-wide">Valor / Peça</span>
+                                    <i data-lucide="tag" class="w-4 h-4 text-bol-cyan"></i>
+                                </div>
+                                <p class="text-2xl font-extrabold text-white mt-1.5">${formatCurrency(m.unitValue)}</p>
+                                <p class="text-[10px] text-bol-muted mt-1">Custo unitário médio</p>
+                            </div>
+
+                            <div class="bg-bol-black border border-bol-border rounded-2xl p-4 flex flex-col justify-between">
+                                <div class="flex items-center justify-between text-bol-muted">
+                                    <span class="text-[10px] font-bold uppercase tracking-wide">Metragem</span>
+                                    <i data-lucide="ruler" class="w-4 h-4 text-cyan-400"></i>
+                                </div>
+                                <p class="text-2xl font-extrabold text-cyan-300 mt-1.5">${fmtCalcNum(m.meters, 2)} m</p>
+                                <p class="text-[10px] text-bol-muted mt-1">${fmtCalcNum(m.lenCm)} cm lineares${m.minApplied ? ' • mín. 0,5 m' : ''}</p>
+                            </div>
+                        </div>
+
+                        <div class="bg-bol-surface border border-bol-border rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div class="flex items-center gap-3">
+                                <div class="w-11 h-11 rounded-xl bg-bol-cyan/10 border border-bol-cyan/30 flex items-center justify-center text-bol-cyan shrink-0">
+                                    <i data-lucide="layout-grid" class="w-5 h-5"></i>
+                                </div>
+                                <div>
+                                    <div class="text-[11px] font-bold uppercase tracking-wider text-bol-muted">Resumo do Encaixe</div>
+                                    <div class="text-base sm:text-lg font-extrabold text-white">${m.perRow} por linha × ${m.rows} linha(s)</div>
+                                </div>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2">
+                                ${m.rotated ? `
+                                    <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                                        <i data-lucide="rotate-cw" class="w-3.5 h-3.5"></i>
+                                        Girado 90° p/ economizar
+                                    </span>
+                                ` : ''}
+                                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                                    Aproveit.: ${fmtCalcNum(m.efficiencyPct)}%
+                                </span>
+                            </div>
+                        </div>
+
+                        <div class="bg-bol-surface border border-bol-border rounded-2xl overflow-hidden">
+                            <div class="px-4 py-3 bg-bol-black/70 border-b border-bol-border flex flex-wrap items-center justify-between gap-2">
+                                <div class="flex items-center gap-2 text-white">
+                                    <i data-lucide="scan" class="w-4 h-4 text-emerald-400"></i>
+                                    <h3 class="text-xs sm:text-sm font-bold">Prévia da Bobina (escala em cm)</h3>
+                                </div>
+                                <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-bol-card text-slate-200 border border-bol-border">${fmtCalcNum(m.rollW, 0)} cm × ${fmtCalcNum(m.lenCm)} cm</span>
+                            </div>
+                            <div id="calc-canvas-wrap" class="p-4 bg-bol-black/40 flex flex-col items-center justify-center overflow-x-auto min-h-[200px]">
+                                <canvas id="calc-canvas" class="rounded-lg max-w-full h-auto border border-bol-border"></canvas>
+                                ${hiddenRows > 0 ? `
+                                    <p class="mt-3 text-xs font-bold text-slate-300 bg-bol-card px-3 py-1.5 rounded-full border border-bol-border text-center">
+                                        + ${hiddenRows} linha(s) abaixo — comprimento total: ${fmtCalcNum(m.lenCm)} cm (${fmtCalcNum(m.realMeters, 2)} m)
+                                    </p>
+                                ` : ''}
+                            </div>
+                        </div>
+
+                        <div class="bg-bol-surface border border-bol-cyan/40 rounded-2xl p-4 space-y-3">
+                            <div class="flex items-center justify-between gap-3">
+                                <span class="text-xs font-bold text-bol-muted">Pagamento</span>
+                                <div class="inline-flex rounded-xl border border-bol-border overflow-hidden text-xs font-bold">
+                                    <button type="button" onclick="updateCalcState('payStatus', 'Pendente')" class="px-3.5 py-2 transition ${c.payStatus !== 'Pago' ? 'bg-amber-500/20 text-amber-300' : 'bg-bol-black text-bol-muted hover:text-white'}">Pendente</button>
+                                    <button type="button" onclick="updateCalcState('payStatus', 'Pago')" class="px-3.5 py-2 transition border-l border-bol-border ${c.payStatus === 'Pago' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-bol-black text-bol-muted hover:text-white'}">Pago</button>
+                                </div>
+                            </div>
+                            <button type="button" onclick="saveOrderFromCalculator()"
+                                class="w-full py-3.5 px-4 rounded-xl bg-bol-cyan hover:bg-bol-cyanHover text-white font-extrabold text-sm shadow-lg shadow-bol-cyan/25 flex items-center justify-center gap-2 transition active:scale-[0.98]">
+                                <i data-lucide="save" class="w-4 h-4"></i>
+                                <span>Salvar Ordem de Pedido</span>
+                            </button>
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                                <button type="button" onclick="sendCalculatorWhatsApp()"
+                                    class="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition">
+                                    <i data-lucide="message-circle" class="w-4 h-4"></i>
+                                    <span>Enviar WhatsApp</span>
+                                </button>
+                                <button type="button" onclick="printCalculatorQuote()"
+                                    class="py-2.5 px-3 rounded-xl bg-bol-card hover:bg-bol-hover border border-bol-border text-white font-bold text-xs flex items-center justify-center gap-1.5 transition">
+                                    <i data-lucide="printer" class="w-4 h-4 text-bol-cyan"></i>
+                                    <span>Imprimir / PDF (A4)</span>
+                                </button>
+                                <button type="button" onclick="copyCalculatorQuote()"
+                                    class="py-2.5 px-3 rounded-xl bg-bol-card hover:bg-bol-hover border border-bol-border text-white font-bold text-xs flex items-center justify-center gap-1.5 transition">
+                                    <i data-lucide="copy" class="w-4 h-4 text-bol-gold"></i>
+                                    <span>Copiar Orçamento</span>
+                                </button>
                             </div>
                         </div>
                     </div>
                 </div>
             `;
+        }
+
+        // ---------- Prévia da bobina (canvas) ----------
+        let calcPhotoSrc = '';
+        let calcPhotoImg = null;
+        function getCalcPhotoImage() {
+            const src = appState.calc.artPreview || '';
+            if (!src) return null;
+            if (src !== calcPhotoSrc) {
+                calcPhotoSrc = src;
+                calcPhotoImg = new Image();
+                calcPhotoImg.onload = () => { if (appState.activeTab === 'calculator') drawCalcCanvas(); };
+                calcPhotoImg.src = src;
+            }
+            return calcPhotoImg.complete && calcPhotoImg.naturalWidth ? calcPhotoImg : null;
+        }
+
+        function paintRollPreview(canvas, m, availW, theme) {
+            const ctx = canvas.getContext('2d');
+            const dark = theme === 'dark';
+            const bg = dark ? '#0d111a' : '#f8fafc';
+            if (!m.ok) {
+                canvas.width = Math.round(availW);
+                canvas.height = 160;
+                ctx.fillStyle = bg;
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.fillStyle = '#94a3b8';
+                ctx.font = '600 13px Inter, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(m.exceedsWidth ? 'O desenho não cabe na bobina' : 'Informe largura, altura e quantidade', canvas.width / 2, canvas.height / 2, canvas.width - 20);
+                return;
+            }
+
+            const shownRows = calcShownRows(m);
+            const shownHeightCm = shownRows * m.ph + (shownRows - 1) * m.gapY + 2 * m.margin;
+            const rulerTop = 26;
+            const rulerLeft = 36;
+            const pxPerCm = (availW - rulerLeft - 12) / m.rollW;
+            canvas.width = Math.round(rulerLeft + m.rollW * pxPerCm + 12);
+            canvas.height = Math.round(rulerTop + shownHeightCm * pxPerCm + 16);
+
+            ctx.fillStyle = bg;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            const rollX = rulerLeft;
+            const rollY = rulerTop;
+            const rollPxW = m.rollW * pxPerCm;
+            const rollPxH = shownHeightCm * pxPerCm;
+
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(rollX, rollY, rollPxW, rollPxH);
+
+            if (m.margin > 0) {
+                const mPx = m.margin * pxPerCm;
+                ctx.fillStyle = 'rgba(244, 63, 94, 0.14)';
+                ctx.fillRect(rollX, rollY, mPx, rollPxH);
+                ctx.fillRect(rollX + rollPxW - mPx, rollY, mPx, rollPxH);
+            }
+
+            ctx.strokeStyle = '#e2e8f0';
+            ctx.lineWidth = 1;
+            for (let x = 0; x <= m.rollW; x += 5) {
+                const px = rollX + x * pxPerCm;
+                ctx.beginPath();
+                ctx.moveTo(px, rollY);
+                ctx.lineTo(px, rollY + rollPxH);
+                ctx.stroke();
+            }
+
+            ctx.fillStyle = dark ? '#94a3b8' : '#475569';
+            ctx.strokeStyle = dark ? '#64748b' : '#64748b';
+            ctx.font = 'bold 10px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'bottom';
+            const stepX = m.rollW > 70 ? 10 : 5;
+            for (let x = 0; x <= m.rollW; x += stepX) {
+                const px = rollX + x * pxPerCm;
+                ctx.fillText(`${x}`, px, rollY - 6);
+                ctx.beginPath();
+                ctx.moveTo(px, rollY - 4);
+                ctx.lineTo(px, rollY);
+                ctx.stroke();
+            }
+
+            ctx.textAlign = 'right';
+            ctx.textBaseline = 'middle';
+            const stepY = shownHeightCm > 80 ? 20 : (shownHeightCm > 35 ? 10 : 5);
+            for (let y = 0; y <= shownHeightCm; y += stepY) {
+                const py = rollY + y * pxPerCm;
+                ctx.fillText(`${y}`, rollX - 6, py);
+                ctx.beginPath();
+                ctx.moveTo(rollX - 4, py);
+                ctx.lineTo(rollX, py);
+                ctx.stroke();
+            }
+
+            ctx.strokeStyle = '#334155';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(rollX, rollY, rollPxW, rollPxH);
+
+            const photo = getCalcPhotoImage();
+            let drawn = 0;
+            for (let r = 0; r < shownRows; r++) {
+                const yCm = m.margin + r * (m.ph + m.gapY);
+                for (let col = 0; col < m.perRow && drawn < m.qty; col++) {
+                    const xCm = m.margin + col * (m.pw + m.gapX);
+                    const rx = rollX + xCm * pxPerCm;
+                    const ry = rollY + yCm * pxPerCm;
+                    const rw = m.pw * pxPerCm;
+                    const rh = m.ph * pxPerCm;
+
+                    if (photo) {
+                        ctx.save();
+                        ctx.fillStyle = '#f1f5f9';
+                        ctx.fillRect(rx, ry, rw, rh);
+                        if (m.rotated) {
+                            // A arte foi girada: gira a foto junto.
+                            ctx.translate(rx + rw / 2, ry + rh / 2);
+                            ctx.rotate(Math.PI / 2);
+                            ctx.drawImage(photo, -rh / 2, -rw / 2, rh, rw);
+                        } else {
+                            ctx.drawImage(photo, rx, ry, rw, rh);
+                        }
+                        ctx.restore();
+                    } else {
+                        ctx.fillStyle = 'rgba(0, 153, 255, 0.85)';
+                        ctx.fillRect(rx, ry, rw, rh);
+                    }
+
+                    ctx.save();
+                    if (m.rotated) {
+                        ctx.setLineDash([4, 2]);
+                        ctx.strokeStyle = '#f59e0b';
+                        ctx.lineWidth = 2;
+                    } else {
+                        ctx.strokeStyle = '#1e293b';
+                        ctx.lineWidth = 1;
+                    }
+                    ctx.strokeRect(rx, ry, rw, rh);
+                    ctx.restore();
+
+                    if (!photo && rw >= 30 && rh >= 20) {
+                        ctx.fillStyle = '#ffffff';
+                        ctx.font = 'bold 9px Inter, sans-serif';
+                        ctx.textAlign = 'center';
+                        ctx.textBaseline = 'middle';
+                        const label = `${fmtCalcNum(m.pw).replace(',0', '')}×${fmtCalcNum(m.ph).replace(',0', '')}${m.rotated ? ' ↻' : ''}`;
+                        ctx.fillText(label, rx + rw / 2, ry + rh / 2, rw - 4);
+                    }
+                    drawn++;
+                }
+            }
+        }
+
+        function drawCalcCanvas() {
+            const canvas = document.getElementById('calc-canvas');
+            const wrap = document.getElementById('calc-canvas-wrap');
+            if (!canvas || !wrap) return;
+            const availW = Math.max(260, Math.min(640, wrap.clientWidth - 34));
+            paintRollPreview(canvas, calculateRoll58(), availW, 'dark');
+        }
+
+        let calcResizeTimer = null;
+        window.addEventListener('resize', () => {
+            if (appState.activeTab !== 'calculator') return;
+            clearTimeout(calcResizeTimer);
+            calcResizeTimer = setTimeout(drawCalcCanvas, 120);
+        });
+
+        function toggleCalcPanel(key) {
+            appState.calc[key] = !appState.calc[key];
+            renderCurrentView();
+        }
+
+        function setCalcConfig(field, value) {
+            appState.calc[field] = value;
+            saveCalcConfig();
+            renderCurrentView();
+        }
+
+        function resetCalcForm() {
+            Object.assign(appState.calc, {
+                selectedClientId: '',
+                clientName: '',
+                clientPhone: '',
+                artName: '',
+                artFile: '',
+                artFileData: '',
+                artPreview: '',
+                artWidth: 10,
+                artHeight: 10,
+                quantity: 10,
+                useCustomPrice: false,
+                payStatus: 'Pendente',
+                application: null
+            });
+            renderCurrentView();
+            showToast('Campos limpos para um novo desenho.', 'info');
+        }
+
+        // ---------- Impressão A4 do orçamento ----------
+        function printCalculatorQuote() {
+            const m = calculateRoll58();
+            if (!m.ok) return showToast('Preencha as medidas antes de imprimir.', 'warning');
+            const c = appState.calc;
+            const esc = escAttr;
+            const preview = document.createElement('canvas');
+            paintRollPreview(preview, m, 640, 'light');
+            const canvasImg = preview.toDataURL('image/png');
+            const dateStr = new Date().toLocaleDateString('pt-BR');
+            const box = 'border:1px solid #cbd5e1;border-radius:6px;padding:8px;';
+            const lbl = 'font-size:9px;color:#475569;text-transform:uppercase;font-weight:700;';
+            const val = 'font-size:13px;font-weight:800;margin-top:2px;';
+
+            document.getElementById('print-romaneio-area').innerHTML = `
+                <div style="border:1.5px solid #0f172a;border-radius:10px;padding:18px;font-family:Inter,Arial,sans-serif;color:#000;">
+                    <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #0f172a;padding-bottom:10px;margin-bottom:14px;">
+                        <div>
+                            <div style="font-size:20px;font-weight:900;">${esc(COMPANY.name)}</div>
+                            <div style="font-size:10.5px;color:#334155;">${esc(COMPANY.address)} • WhatsApp: ${esc(COMPANY.whatsappDisplay)} • ${esc(COMPANY.instagram)}</div>
+                        </div>
+                        <div style="text-align:right;font-size:11px;">
+                            <div style="font-weight:800;font-size:13px;">ORÇAMENTO RÁPIDO (${esc(c.technique || 'DTF')})</div>
+                            <div>Data: ${dateStr}</div>
+                        </div>
+                    </div>
+
+                    <div style="display:flex;gap:14px;align-items:center;margin-bottom:14px;padding:10px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;">
+                        ${c.artPreview ? `<img src="${esc(c.artPreview)}" style="width:72px;height:72px;object-fit:cover;border-radius:6px;border:1px solid #94a3b8;">` : ''}
+                        <div style="flex:1;font-size:12px;line-height:1.6;">
+                            ${c.clientName ? `<div><strong>Cliente:</strong> ${esc(c.clientName)}</div>` : ''}
+                            <div><strong>Desenho:</strong> ${esc(c.artName || c.artFile || 'Desenho sem nome')}</div>
+                            <div><strong>Medida:</strong> ${fmtCalcNum(m.w)} × ${fmtCalcNum(m.h)} cm ${m.rotated ? '(girado 90°)' : ''} &nbsp;|&nbsp; <strong>Quantidade:</strong> ${m.qty} un</div>
+                        </div>
+                    </div>
+
+                    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:14px;text-align:center;">
+                        <div style="${box}"><div style="${lbl}">Encaixe</div><div style="${val}">${m.perRow} × ${m.rows} linhas</div></div>
+                        <div style="${box}"><div style="${lbl}">Metragem</div><div style="${val}">${fmtCalcNum(m.meters, 2)} m</div></div>
+                        <div style="${box}"><div style="${lbl}">Valor / Peça</div><div style="${val}">${formatCurrency(m.unitValue)}</div></div>
+                        <div style="border:1.5px solid #0f172a;background:#f1f5f9;border-radius:6px;padding:8px;"><div style="${lbl}color:#0f172a;">Total</div><div style="font-size:15px;font-weight:900;margin-top:2px;">${formatCurrency(m.totalValue)}</div></div>
+                    </div>
+
+                    <div style="text-align:center;margin-top:10px;">
+                        <div style="font-size:10px;font-weight:700;text-align:left;margin-bottom:6px;color:#334155;">PRÉVIA DO ENCAIXE NA BOBINA (${fmtCalcNum(m.rollW, 0)} cm):</div>
+                        <img src="${canvasImg}" style="max-width:100%;max-height:130mm;border:1px solid #cbd5e1;border-radius:6px;">
+                        ${m.rows > calcShownRows(m) ? `<div style="font-size:10px;color:#475569;margin-top:4px;">+ ${m.rows - calcShownRows(m)} linha(s) abaixo — comprimento total ${fmtCalcNum(m.lenCm)} cm</div>` : ''}
+                    </div>
+                </div>
+            `;
+            setTimeout(() => window.print(), 150);
         }
 
         function handleCalcPhotoUpload(event) {
@@ -3478,14 +3811,16 @@
         function updateCalcState(field, val) {
             const focus = captureFocusedField(val);
             appState.calc[field] = focus.value;
+            if (CALC_CFG_FIELDS.includes(field)) saveCalcConfig();
             renderCurrentView();
             restoreFocusedField(focus);
         }
 
-        function applyQuickDimension(w, h) {
+        function applyQuickDimension(w, h, name) {
             appState.calc.artWidth = w;
             appState.calc.artHeight = h;
-            showToast(`Medida padrão ${w} x ${h} cm aplicada!`, 'info');
+            if (name && !String(appState.calc.artName || '').trim()) appState.calc.artName = name;
+            showToast(`Medida ${name || `${w} x ${h} cm`} aplicada!`, 'info');
             renderCurrentView();
         }
 
@@ -3513,12 +3848,18 @@
                 productName: appState.calc.productName || appState.calc.technique,
                 billingType: appState.calc.billingType || 'meter',
                 technique: appState.calc.technique,
+                artName: String(appState.calc.artName || '').trim(),
                 artFile: appState.calc.artFile.trim(),
                 artFileData: appState.calc.artFileData || '',
                 artPreview: appState.calc.artPreview || (selectedProd ? selectedProd.image : ''),
                 artWidth: m.w,
                 artHeight: m.h,
                 spacingCm: m.gapCm,
+                gapYCm: m.gapY,
+                marginCm: m.margin,
+                rollWidth: m.rollW,
+                rotated: m.rotated,
+                lengthCm: m.lenCm,
                 quantity: m.qty,
                 perRow: m.perRow,
                 rows: m.rows,
@@ -3537,7 +3878,15 @@
             };
         }
 
+        function calcReadyOrWarn() {
+            const m = calculateRoll58();
+            if (m.ok) return true;
+            showToast(m.exceedsWidth ? 'O desenho não cabe na largura útil da bobina.' : 'Preencha largura, altura e quantidade.', 'warning');
+            return false;
+        }
+
         async function saveOrderFromCalculator() {
+            if (!calcReadyOrWarn()) return;
             const newOrder = buildDraftOrderFromCalculator();
             newOrder.id = await TTSync.reserveId('BOL', 2051);
             const autoTaskId = appState.calc.autoCreateTask ? await TTSync.reserveId('TSK', 101) : null;
@@ -3558,7 +3907,7 @@
                     id: autoTaskId,
                     orderId: newOrder.id,
                     clientName: newOrder.clientName,
-                    title: `${newOrder.productName} (${newOrder.quantity} pçs • ${formatMeters(newOrder.meters)})`,
+                    title: `${newOrder.artName ? newOrder.artName + ' — ' : ''}${newOrder.productName} (${newOrder.quantity} pçs • ${formatMeters(newOrder.meters)})`,
                     sector: newOrder.sector,
                     assignee: newOrder.operator,
                     stage: 'Triagem & Arte',
@@ -3576,6 +3925,7 @@
                 saveTasksToStorage();
             }
 
+            appState.calc.artName = '';
             appState.calc.artFile = '';
             appState.calc.artFileData = '';
             appState.calc.artPreview = '';
@@ -3585,6 +3935,7 @@
         }
 
         function copyCalculatorQuote() {
+            if (!calcReadyOrWarn()) return;
             const draft = buildDraftOrderFromCalculator();
             draft.id = 'ORÇAMENTO';
             draft.status = 'Orçamento Bobina 58cm';
@@ -3592,6 +3943,7 @@
         }
 
         function sendCalculatorWhatsApp() {
+            if (!calcReadyOrWarn()) return;
             const draft = buildDraftOrderFromCalculator();
             draft.id = 'ORÇAMENTO';
             draft.status = 'Orçamento Bobina 58cm';
@@ -3762,8 +4114,9 @@
                     </td>
 
                     <td class="py-3.5 px-4 whitespace-nowrap">
-                        <div class="font-bold text-white font-mono">${order.artWidth} x ${order.artHeight} cm</div>
-                        <div class="text-[11px] text-bol-muted">${order.perRow} pçs/linha (58cm)</div>
+                        <div class="font-bold text-white font-mono">${order.artWidth} x ${order.artHeight} cm${order.rotated ? ' <span class="text-amber-300" title="Girado 90° na bobina">↻</span>' : ''}</div>
+                        <div class="text-[11px] text-bol-muted">${order.perRow} pçs/linha (${order.rollWidth || 58}cm)</div>
+                        ${order.artName ? `<div class="text-[11px] text-bol-cyan truncate max-w-[180px]" title="${escAttr(order.artName)}">${escAttr(order.artName)}</div>` : ''}
                     </td>
 
                     <td class="py-3.5 px-4 whitespace-nowrap">
@@ -3887,8 +4240,12 @@
                         </div>
                         <div class="flex justify-between border-b border-bol-border/60 pb-1.5">
                             <span class="text-bol-muted">Medidas (L x A):</span>
-                            <strong class="text-white font-mono">${order.artWidth} x ${order.artHeight} cm (${order.perRow} pçs/linha • esp. ${order.spacingCm || 0.5}cm)</strong>
+                            <strong class="text-white font-mono">${order.artWidth} x ${order.artHeight} cm (${order.perRow} pçs/linha • esp. ${order.spacingCm || 0.5}cm${order.rotated ? ' • girado 90°' : ''})</strong>
                         </div>
+                        ${order.artName ? `<div class="flex justify-between border-b border-bol-border/60 pb-1.5">
+                            <span class="text-bol-muted">Desenho:</span>
+                            <strong class="text-white">${escAttr(order.artName)}</strong>
+                        </div>` : ''}
                         <div class="flex justify-between border-b border-bol-border/60 pb-1.5">
                             <span class="text-bol-muted">Quantidade & Bobina 58cm:</span>
                             <strong class="text-bol-gold">${order.quantity} peças • ${order.billingType === 'unit' ? `${order.quantity} unid.` : formatMeters(order.meters)}</strong>

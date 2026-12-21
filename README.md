@@ -259,6 +259,17 @@ Tudo em **Usuários** (menu lateral, só administradores), com duas abas:
 - Esqueceu a senha do admin? No servidor: `node server.js create-admin admin NovaSenha`
   (redefine a senha e garante que é administrador).
 
+## Calculadora / Orçamento rápido (módulo 2)
+
+- Um desenho por vez: largura, altura e quantidade (com tamanhos rápidos), foto/miniatura,
+  arquivo de produção e nome do desenho.
+- Encaixe na bobina considerando **margem**, **espaço X** e **espaço Y**. Com **auto-rotação 90°**
+  ligada, testa a arte normal e girada e fica com a que gasta menos metro.
+- Mostra valor total, valor por peça, metragem, aproveitamento e uma **prévia em escala** da bobina
+  (com a foto da arte em cada posição). Cobrança mínima de 0,5 m.
+- Bobina, margem, espaços e auto-rotação ficam salvos no aparelho (painel "Bobina, Produto & Preços").
+- Ações: salvar a ordem de pedido, enviar pelo WhatsApp, copiar e **imprimir/PDF A4**.
+
 ## Fluxo de Caixa (módulo 9)
 
 - Lançamentos de **Entrada** ou **Saída**, **Pago** ou **Pendente**, com categoria, forma de pagamento,
