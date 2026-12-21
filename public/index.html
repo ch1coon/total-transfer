@@ -3526,6 +3526,7 @@
                 totalValue: m.totalValue,
                 status: 'Na Fila',
                 payStatus: appState.calc.payStatus,
+                paidAt: appState.calc.payStatus === 'Pago' ? new Date().toLocaleDateString('sv-SE') : '',
                 sector: appState.calc.sector,
                 operator: appState.calc.operator,
                 createdAt: dateStr,
@@ -3835,6 +3836,8 @@
             const order = appState.orders.find(o => o.id === orderId);
             if (!order) return;
             order.payStatus = order.payStatus === 'Pago' ? 'Pendente' : 'Pago';
+            // Data do recebimento (usada no Fluxo de Caixa).
+            order.paidAt = order.payStatus === 'Pago' ? new Date().toLocaleDateString('sv-SE') : '';
             saveOrdersToStorage();
             showToast(`Financeiro ${order.id}: ${order.payStatus}`, order.payStatus === 'Pago' ? 'success' : 'warning');
             renderCurrentView();

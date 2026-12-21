@@ -267,6 +267,12 @@ Tudo em **Usuários** (menu lateral, só administradores), com duas abas:
 - Gráfico dos últimos 6 meses (só o que foi pago) e gráfico por categoria (segue os filtros).
 - Filtros por texto, tipo, status, categoria e período; **CSV** exporta o que está filtrado.
 - Os lançamentos ficam no servidor (coleção `cashflow`), sincronizam entre usuários e entram no backup JSON.
+- **Automáticos** (etiqueta PEDIDO/ROMANEIO, calculados na hora — não ficam gravados, então não duplicam):
+  - cada **ordem de pedido** vira uma entrada no valor do pedido, Pago ou Pendente conforme o pedido.
+    Marcar o pedido como pago registra a data (`paidAt`) e o lançamento passa para essa data;
+  - cada **romaneio avulso/balcão** vira entrada do valor pago (sinal) e entrada pendente do saldo.
+  - Romaneio de pedido não entra de novo (o valor já está no pedido).
+  - Para mudar um automático, mude o pedido/romaneio; no caixa, tocar no status de um pedido marca o pedido como pago/pendente.
 - Usuários que não são administradores só veem a aba se o módulo **10. Fluxo de Caixa** estiver
   marcado no setor ou como extra.
 

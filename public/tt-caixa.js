@@ -24,10 +24,59 @@
         return Math.round((parseFloat(n) || 0) * 100) / 100;
     };
     const list = () => (Array.isArray(appState.cashflow) ? appState.cashflow : (appState.cashflow = []));
-    const filters = () => (appState.cashFilters = appState.cashFilters || { q: '', type: 'all', status: 'all', category: 'all', period: 'month', chartType: 'Saída' });
+    const filters = () => {
+        appState.cashFilters = appState.cashFilters || { q: '', type: 'all', status: 'all', category: 'all', period: 'month', chartType: 'Saída' };
+        appState.cashFilters.source = appState.cashFilters.source || 'all';
+        return appState.cashFilters;
+    };
 
-    // Pendente com data já passada = vencido.
-    const isOverdue = (t) => t.status === 'Pendente' && t.date && t.date < todayISO();
+    // Pendente com data já passada = vencido (só lançamentos manuais: pedido em aberto não tem vencimento).
+    const isOverdue = (t) => !t.auto && t.status === 'Pendente' && t.date && t.date < todayISO();
+
+    // "28/11/2026 09:15" ou ISO -> "2026-11-28"
+    function toISODate(v) {
+        const s = String(v || '');
+        const br = s.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+        if (br) return `${br[3]}-${br[2]}-${br[1]}`;
+        return /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : '';
+    }
+
+    // Lançamentos automáticos, calculados na hora (não ficam gravados, então nunca duplicam
+    // nem ficam desatualizados):
+    //  - cada ordem de pedido = uma entrada no valor do pedido, Pago/Pendente conforme o pedido;
+    //  - cada romaneio avulso/balcão (sem pedido) = entrada do valor pago + entrada pendente do saldo.
+    function autoEntries() {
+        const out = [];
+        for (const o of appState.orders || []) {
+            const amount = Number(o.totalValue) || 0;
+            if (!(amount > 0)) continue;
+            const paid = o.payStatus === 'Pago';
+            out.push({
+                id: `auto:order:${o.id}`, auto: 'pedido', sourceId: o.id,
+                type: 'Entrada', status: paid ? 'Pago' : 'Pendente', amount,
+                desc: `Pedido ${o.id} — ${o.productName || o.technique || 'pedido'}`,
+                category: o.technique || 'Pedidos', entity: o.clientName || '',
+                payment: o.paymentMethod || '',
+                date: (paid && toISODate(o.paidAt)) || toISODate(o.createdAt) || '',
+                notes: paid ? '' : 'A receber — marque o pedido como Pago quando receber'
+            });
+        }
+        for (const a of appState.romaneioArchive || []) {
+            if (a.mode !== 'avulso' || (Array.isArray(a.orders) && a.orders.length)) continue;
+            const date = toISODate(a.issuedAt || a.savedAt);
+            const base = { auto: 'romaneio', sourceId: a.archiveCode, type: 'Entrada', category: 'Romaneio avulso / balcão', entity: a.clientName || '', payment: a.paymentMethod || '', date };
+            if (Number(a.paidAmount) > 0) out.push({ ...base, id: `auto:rom:${a.archiveCode}:pago`, status: 'Pago', amount: Number(a.paidAmount), desc: `Romaneio ${a.archiveCode}${Number(a.balanceDue) > 0 ? ' — sinal' : ''}` });
+            if (Number(a.balanceDue) > 0) out.push({ ...base, id: `auto:rom:${a.archiveCode}:saldo`, status: 'Pendente', amount: Number(a.balanceDue), desc: `Romaneio ${a.archiveCode} — saldo a receber` });
+        }
+        return out;
+    }
+
+    const allEntries = () => {
+        const src = filters().source;
+        const manual = src === 'auto' ? [] : list();
+        const auto = src === 'manual' ? [] : autoEntries().filter(t => src === 'all' || src === 'auto' || t.auto === src);
+        return [...manual, ...auto];
+    };
 
     function inPeriod(date, period) {
         if (period === 'all') return true;
@@ -51,7 +100,7 @@
     function filtered() {
         const f = filters();
         const q = f.q.trim().toLowerCase();
-        return list().filter(t => {
+        return allEntries().filter(t => {
             if (f.type !== 'all' && t.type !== f.type) return false;
             if (f.status === 'Vencido' ? !isOverdue(t) : (f.status !== 'all' && t.status !== f.status)) return false;
             if (f.category !== 'all' && t.category !== f.category) return false;
@@ -93,7 +142,7 @@
             m.setMonth(d.getMonth() - i);
             months.push(m.toLocaleDateString('sv-SE').slice(0, 7));
         }
-        const paid = list().filter(t => t.status === 'Pago');
+        const paid = allEntries().filter(t => t.status === 'Pago');
         const rows = months.map(m => {
             const ofMonth = paid.filter(t => (t.date || '').slice(0, 7) === m);
             return { m, inn: sum(ofMonth.filter(t => t.type === 'Entrada')), out: sum(ofMonth.filter(t => t.type === 'Saída')) };
@@ -146,7 +195,7 @@
 
     function renderCaixaModule() {
         const f = filters();
-        const all = list();
+        const all = allEntries();
         const rows = filtered();
         const paidIn = sum(all.filter(t => t.type === 'Entrada' && t.status === 'Pago'));
         const paidOut = sum(all.filter(t => t.type === 'Saída' && t.status === 'Pago'));
@@ -195,7 +244,7 @@
 
                 <div class="bg-bol-surface border border-bol-border rounded-2xl p-4 space-y-3">
                     <div class="flex flex-col lg:flex-row lg:items-center gap-3">
-                        <div class="grid grid-cols-2 lg:grid-cols-5 gap-2.5 flex-1">
+                        <div class="grid grid-cols-2 lg:grid-cols-6 gap-2.5 flex-1">
                             <div class="relative col-span-2 lg:col-span-1">
                                 <i data-lucide="search" class="w-4 h-4 text-bol-muted absolute left-3 top-1/2 -translate-y-1/2"></i>
                                 <input type="text" value="${esc(f.q)}" oninput="caixaSetFilter('q', this.value)" placeholder="Buscar descrição, cliente..." class="${selCls} w-full pl-9">
@@ -212,6 +261,9 @@
                             </select>
                             <select onchange="caixaSetFilter('period', this.value)" class="${selCls}">
                                 ${PERIODS.map(([v, l]) => `<option value="${v}" ${f.period === v ? 'selected' : ''}>Período: ${l}</option>`).join('')}
+                            </select>
+                            <select onchange="caixaSetFilter('source', this.value)" class="${selCls}">
+                                ${[['all', 'Origem: Todas'], ['manual', 'Lançados à mão'], ['auto', 'Automáticos'], ['pedido', 'Pedidos'], ['romaneio', 'Romaneios avulsos']].map(([v, l]) => `<option value="${v}" ${f.source === v ? 'selected' : ''}>${l}</option>`).join('')}
                             </select>
                         </div>
                         <div class="flex items-center gap-2 shrink-0">
@@ -243,8 +295,8 @@
                                 : late ? 'bg-rose-500/15 text-rose-400 border-rose-500/30' : 'bg-amber-500/15 text-amber-400 border-amber-500/30';
                             return `
                             <div class="px-4 py-3 flex items-start gap-3">
-                                <div class="flex-1 min-w-0" onclick="openCaixaModal('${esc(t.id)}')">
-                                    <div class="font-semibold text-white text-sm">${esc(t.desc)}</div>
+                                <div class="flex-1 min-w-0" onclick="caixaOpen('${esc(t.id)}')">
+                                    <div class="font-semibold text-white text-sm">${autoBadge(t)}${esc(t.desc)}</div>
                                     <div class="text-[11px] text-bol-muted mt-0.5">${fmtDate(t.date)} • ${esc(t.category || '—')}${t.entity ? ` • ${esc(t.entity)}` : ''}${t.payment ? ` • ${esc(t.payment)}` : ''}</div>
                                     ${t.notes ? `<div class="text-[11px] text-bol-muted">${esc(t.notes)}</div>` : ''}
                                 </div>
@@ -280,7 +332,7 @@
                                     <tr class="hover:bg-bol-card/50">
                                         <td class="py-3 px-4 whitespace-nowrap text-slate-300">${fmtDate(t.date)}</td>
                                         <td class="py-3 px-4">
-                                            <div class="font-semibold text-white">${esc(t.desc)}</div>
+                                            <div class="font-semibold text-white">${autoBadge(t)}${esc(t.desc)}</div>
                                             ${t.notes ? `<div class="text-[11px] text-bol-muted">${esc(t.notes)}</div>` : ''}
                                         </td>
                                         <td class="py-3 px-4"><span class="px-2 py-0.5 rounded-md bg-bol-card border border-bol-border text-slate-300 text-[11px] font-semibold whitespace-nowrap">${esc(t.category || '—')}</span></td>
@@ -292,8 +344,10 @@
                                                 class="px-2.5 py-1 rounded-full text-[11px] font-bold border whitespace-nowrap ${badge}">${late ? 'Vencido' : esc(t.status)}</button>
                                         </td>
                                         <td class="py-3 px-4 text-center whitespace-nowrap">
-                                            <button type="button" onclick="openCaixaModal('${esc(t.id)}')" class="p-1.5 rounded-lg text-bol-muted hover:text-bol-gold" title="Editar"><i data-lucide="pencil" class="w-4 h-4"></i></button>
-                                            <button type="button" onclick="caixaDelete('${esc(t.id)}')" class="p-1.5 rounded-lg text-bol-muted hover:text-rose-400" title="Excluir"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                                            ${t.auto
+                                                ? `<button type="button" onclick="caixaOpen('${esc(t.id)}')" class="p-1.5 rounded-lg text-bol-muted hover:text-bol-cyan" title="${t.auto === 'pedido' ? 'Abrir o pedido' : 'Abrir romaneios'}"><i data-lucide="external-link" class="w-4 h-4"></i></button>`
+                                                : `<button type="button" onclick="openCaixaModal('${esc(t.id)}')" class="p-1.5 rounded-lg text-bol-muted hover:text-bol-gold" title="Editar"><i data-lucide="pencil" class="w-4 h-4"></i></button>
+                                            <button type="button" onclick="caixaDelete('${esc(t.id)}')" class="p-1.5 rounded-lg text-bol-muted hover:text-rose-400" title="Excluir"><i data-lucide="trash-2" class="w-4 h-4"></i></button>`}
                                         </td>
                                     </tr>`;
                                 }).join('')}
@@ -305,6 +359,20 @@
                     </div>`}
                 </div>
             </div>`;
+    }
+
+    function autoBadge(t) {
+        if (!t.auto) return '';
+        return `<span class="inline-block mr-1.5 px-1.5 py-0.5 rounded-md text-[10px] font-bold align-middle bg-bol-cyan/15 text-bol-cyan border border-bol-cyan/30" title="Lançado automaticamente">${t.auto === 'pedido' ? 'PEDIDO' : 'ROMANEIO'}</span>`;
+    }
+
+    // Abre o lançamento: manual = edição; automático = abre o pedido / romaneios.
+    function caixaOpen(id) {
+        if (!String(id).startsWith('auto:')) return openCaixaModal(id);
+        const t = autoEntries().find(x => x.id === id);
+        if (!t) return;
+        if (t.auto === 'pedido' && typeof openOrderManageModal === 'function') openOrderManageModal(t.sourceId);
+        else { switchTab('romaneio'); showToast(`Romaneio ${t.sourceId}: veja no histórico de romaneios arquivados.`, 'info'); }
     }
 
     function caixaSetFilter(key, value) {
@@ -404,7 +472,7 @@
                 ? (type === 'Entrada' ? 'bg-emerald-500/20 border-emerald-500/60 text-emerald-300' : 'bg-rose-500/20 border-rose-500/60 text-rose-300')
                 : 'bg-bol-black border-bol-border text-bol-muted'}`;
         });
-        const used = list().filter(t => t.type === type).map(t => t.category).filter(Boolean);
+        const used = allEntries().filter(t => t.type === type).map(t => t.category).filter(Boolean);
         m.querySelector('#cx-category-list').innerHTML = [...new Set([...CATEGORIES[type], ...used])].map(c => `<option value="${esc(c)}">`).join('');
         const entities = type === 'Entrada'
             ? [...(appState.clients || []).map(c => c.name), ...list().filter(t => t.type === type).map(t => t.entity)]
@@ -485,6 +553,12 @@
     }
 
     function caixaToggleStatus(id) {
+        if (String(id).startsWith('auto:')) {
+            const a = autoEntries().find(x => x.id === id);
+            if (a && a.auto === 'pedido' && typeof toggleOrderPayment === 'function') toggleOrderPayment(a.sourceId);
+            else showToast('O pagamento do romaneio é alterado no próprio romaneio.', 'info');
+            return;
+        }
         const t = list().find(x => x.id === id);
         if (!t) return;
         t.status = t.status === 'Pago' ? 'Pendente' : 'Pago';
@@ -527,5 +601,5 @@
         if (e.key === 'Escape') closeCaixaModal();
     });
 
-    Object.assign(window, { renderCaixaModule, caixaSetFilter, openCaixaModal, closeCaixaModal, caixaToggleStatus, caixaDelete, caixaExportCSV });
+    Object.assign(window, { caixaOpen, renderCaixaModule, caixaSetFilter, openCaixaModal, closeCaixaModal, caixaToggleStatus, caixaDelete, caixaExportCSV });
 })();
